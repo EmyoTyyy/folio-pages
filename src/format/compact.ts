@@ -159,7 +159,7 @@ function block(b: Block): Json {
     case 'paragraph':
       return { ...inline(b.content), ...(b.style ? { style: b.style } : {}), ...para(b) }
     case 'heading':
-      return { type: 'heading', ...(b.level !== 1 ? { level: b.level } : {}), ...inline(b.content), ...para(b) }
+      return { type: 'heading', ...(b.level !== 1 ? { level: b.level } : {}), ...inline(b.content), ...para(b), ...(b.folded ? { folded: true } : {}) }
     case 'list': {
       const out: Json = { type: 'list' }
       if (b.style !== 'bullet') out.style = b.style
@@ -176,7 +176,7 @@ function block(b: Block): Json {
     }
     case 'callout': {
       const runs = singleParagraph(b.blocks)
-      const head: Json = { type: 'callout', ...(b.kind !== 'note' ? { kind: b.kind } : {}), ...(b.title ? { title: b.title } : {}) }
+      const head: Json = { type: 'callout', ...(b.kind !== 'note' ? { kind: b.kind } : {}), ...(b.title ? { title: b.title } : {}), ...(b.fold ? { fold: b.fold } : {}), ...(b.reveal ? { reveal: true } : {}), ...(b.tags ? { tags: { ...b.tags } } : {}) }
       return runs ? { ...head, ...inline(runs) } : { ...head, blocks: b.blocks.map(block) }
     }
     case 'code':
@@ -365,6 +365,8 @@ export function toCompact(doc: FolioDoc, opts: CompactOptions = {}): Json {
   if (doc.comments?.length) out.comments = doc.comments.map(thread)
   if (doc.trackChanges) out.trackChanges = true
   if (doc.goal) out.goal = { ...doc.goal }
+  if (doc.variants?.length) out.variants = doc.variants.map((v) => ({ name: v.name, hide: [...v.hide] }))
+  if (doc.variant) out.variant = doc.variant
   if (doc.hyphenate) out.hyphenate = true
   if (doc.lineNumbers) {
     const l = doc.lineNumbers

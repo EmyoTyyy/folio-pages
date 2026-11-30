@@ -6,6 +6,7 @@
 // liens dangereux sont refusés, les valeurs sont bornées, et rien d'autre n'est
 // interprété.
 
+import { cleanTags } from '../format/display'
 import { chartFrom, diagramFrom } from '../format/normalize'
 import { isPictureSrc, picturesFrom } from '../format/pictures'
 import { Schema, type Attrs, type DOMOutputSpec, type MarkSpec, type NodeSpec } from 'prosemirror-model'
@@ -16,7 +17,7 @@ import { texOfMathDom } from '../math/dom'
 import { defaultTheme } from '../format/theme'
 import { loadNoteBlocks, loadShape } from '../format/load'
 import { calloutLabel } from '../format/callout'
-import { AUTHORITY_CATEGORIES, BOOKMARK_NAME, CALLOUT_KINDS, DOC_KEY, FIELD_NAMES, MERGE_OPTS, SOURCE_ID, XREF_SHOWS, defaultMath, defaultNotes, defaultPage, emptyHeaders } from '../format/types'
+import { AUTHORITY_CATEGORIES, BOOKMARK_NAME, CALLOUT_KINDS, DOC_KEY, FIELD_NAMES, MERGE_OPTS, SOURCE_ID, XREF_SHOWS, defaultMath, defaultNotes, defaultPage, emptyHeaders, type Tags } from '../format/types'
 import { colorFromCss, cssFont, familyFromCss, paraCss, ptFromCss, type ParaAttrs } from './css'
 import { floatSide } from '../format/picture'
 
@@ -47,6 +48,19 @@ const paraAttrs = {
   noLineNumbers: { default: false },
   /** Mise en forme changée pendant le suivi : { author, date, before } (format Folio : ParaChange). */
   fmtChange: { default: null },
+  /** Étiquettes (format Folio : Tags), ou null. */
+  tags: { default: null },
+}
+
+/** Étiquettes lues d'un élément copié depuis Folio Pages (data-tags, en JSON). */
+function tagsFromDOM(el: HTMLElement): Tags | null {
+  const raw = el.getAttribute('data-tags')
+  if (!raw) return null
+  try {
+    return cleanTags(JSON.parse(raw)) ?? null
+  } catch {
+    return null
+  }
 }
 
 export const PARA_ATTR_NAMES = Object.keys(paraAttrs) as (keyof ParaAttrs)[]
@@ -61,6 +75,8 @@ function paraFromDOM(el: HTMLElement): Partial<ParaAttrs> {
   if (left) out.indentLeft = left
   const first = clampPt(ptFromCss(s.textIndent), -500, 1000)
   if (first) out.indentFirst = first
+  const tags = tagsFromDOM(el)
+  if (tags) out.tags = tags
   return out
 }
 
@@ -71,6 +87,7 @@ function paraDOM(tag: string, attrs: Attrs, extra: Record<string, string> = {}):
   if (attrs.keepNext) dom['data-keep-next'] = ''
   if (attrs.keepLines) dom['data-keep-lines'] = ''
   if (attrs.noLineNumbers) dom['data-no-line-numbers'] = ''
+  if (attrs.tags) dom['data-tags'] = JSON.stringify(attrs.tags)
   const fc = attrs.fmtChange as { author?: string; date?: string } | null
   if (fc) {
     dom['data-fmt-author'] = fc.author ?? ''
@@ -197,6 +214,9 @@ const nodes: Record<string, NodeSpec> = {
       goal: { default: null },
       /** Formulaire protégé : seuls les champs se remplissent. */
       formsOnly: { default: false },
+      /** Variantes (format Folio : Variant[]) et celle qui est choisie (son nom), ou null. */
+      variants: { default: [] },
+      variant: { default: null },
     },
   },
   paragraph: {
@@ -216,15 +236,16 @@ const nodes: Record<string, NodeSpec> = {
     toDOM: (node) => paraDOM('p', node.attrs, node.attrs.style ? { 'data-style': node.attrs.style } : {}),
   },
   heading: {
-    attrs: { level: { default: 1 }, ...paraAttrs },
+    // folded : ce qui suit le titre est replié (jusqu'au titre suivant de même niveau ou plus haut).
+    attrs: { level: { default: 1 }, ...paraAttrs, folded: { default: false } },
     content: 'inline*',
     group: 'block cell_block',
     defining: true,
     parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({
       tag: `h${level}`,
-      getAttrs: (dom) => ({ level, ...paraFromDOM(dom as HTMLElement) }),
+      getAttrs: (dom) => ({ level, ...paraFromDOM(dom as HTMLElement), folded: (dom as HTMLElement).hasAttribute('data-folded') }),
     })),
-    toDOM: (node) => paraDOM(`h${node.attrs.level}`, node.attrs),
+    toDOM: (node) => paraDOM(`h${node.attrs.level}`, node.attrs, node.attrs.folded ? { 'data-folded': '' } : {}),
   },
   blockquote: {
     content: 'block+',
@@ -235,7 +256,8 @@ const nodes: Record<string, NodeSpec> = {
   },
   /** Encadré (note, astuce, important, avertissement, attention) : un titre, puis des blocs. */
   callout: {
-    attrs: { kind: { default: 'note' }, title: { default: '' } },
+    // fold : 'open' ou 'closed' pour un bloc repliable ; reveal : bloc à révéler ; tags : étiquettes.
+    attrs: { kind: { default: 'note' }, title: { default: '' }, fold: { default: null }, reveal: { default: false }, tags: { default: null } },
     content: '(paragraph | heading | blockquote | code_block | horizontal_rule | equation | bullet_list | ordered_list | check_list | table | figure | page_break)+',
     group: 'block',
     defining: true,
@@ -247,13 +269,22 @@ const nodes: Record<string, NodeSpec> = {
         getAttrs: (dom) => {
           const el = dom as HTMLElement
           const kind = el.dataset.kind ?? 'note'
-          return { kind: (CALLOUT_KINDS as readonly string[]).includes(kind) ? kind : 'note', title: (el.dataset.title ?? '').slice(0, 200) }
+          const fold = el.dataset.fold === 'open' || el.dataset.fold === 'closed' ? el.dataset.fold : null
+          return { kind: (CALLOUT_KINDS as readonly string[]).includes(kind) ? kind : 'note', title: (el.dataset.title ?? '').slice(0, 200), fold, reveal: el.hasAttribute('data-reveal'), tags: tagsFromDOM(el) }
         },
       },
     ],
     toDOM: (node) => [
       'aside',
-      { class: 'fp-callout', 'data-kind': node.attrs.kind, 'data-title': node.attrs.title, role: 'note' },
+      {
+        class: 'fp-callout',
+        'data-kind': node.attrs.kind,
+        'data-title': node.attrs.title,
+        role: 'note',
+        ...(node.attrs.fold ? { 'data-fold': node.attrs.fold } : {}),
+        ...(node.attrs.reveal ? { 'data-reveal': '' } : {}),
+        ...(node.attrs.tags ? { 'data-tags': JSON.stringify(node.attrs.tags) } : {}),
+      },
       ['div', { class: 'fp-callout__head', contenteditable: 'false' }, ['span', { class: 'fp-callout__title' }, node.attrs.title || calloutLabel(node.attrs.kind, '')]],
       ['div', { class: 'fp-callout__body' }, 0],
     ],

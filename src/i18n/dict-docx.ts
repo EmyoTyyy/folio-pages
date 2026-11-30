@@ -65,6 +65,10 @@ export const DOCX_DICT = {
     fr: { one: '{n} fichier joint n’est pas dans le .docx : seul son nom reste.', other: '{n} fichiers joints ne sont pas dans le .docx : seuls leurs noms restent.' },
     en: { one: '{n} attached file is not in the .docx: only its name remains.', other: '{n} attached files are not in the .docx: only their names remain.' },
   },
+  'docx.out.display': {
+    fr: { one: '{n} réglage d’affichage (bloc repliable ou à révéler, titre replié, étiquettes, variantes) n’existe pas en .docx : le texte, lui, est gardé.', other: '{n} réglages d’affichage (blocs repliables ou à révéler, titres repliés, étiquettes, variantes) n’existent pas en .docx : le texte, lui, est gardé.' },
+    en: { one: '{n} display setting (collapsible or reveal block, collapsed heading, tags, variants) does not exist in .docx: the text itself is kept.', other: '{n} display settings (collapsible or reveal blocks, collapsed headings, tags, variants) do not exist in .docx: the text itself is kept.' },
+  },
   'docx.out.ink': {
     fr: { one: '{n} dessin à main levée n’a pas pu être converti en image.', other: '{n} dessins à main levée n’ont pas pu être convertis en image.' },
     en: { one: '{n} ink drawing could not be turned into a picture.', other: '{n} ink drawings could not be turned into pictures.' },

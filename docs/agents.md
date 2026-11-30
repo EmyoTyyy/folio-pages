@@ -144,7 +144,7 @@ fills in the defaults; the file it saves always holds the complete form.
 | `type` | Fields | Notes |
 |---|---|---|
 | `paragraph` | text, `style`, paragraph options | `style`: `"title"`, `"subtitle"`, `"caption"` or one of yours. |
-| `heading` | `level` 1–6 (default 1), text, paragraph options | One level-1 heading for the title. |
+| `heading` | `level` 1–6 (default 1), text, paragraph options, `folded` | One level-1 heading for the title. `"folded": true` hides its part until the reader clicks its arrow. |
 | `list` | `style` `"bullet"` (default), `"number"` or `"check"`, `start` (default 1), `items`, `numbering`, `bullet`, `continue` | A check list item may have `"checked": true`. |
 | `quote` | text, or `blocks` | A block quotation. |
 | `code` | `language` (default `""`), `text` | `text` holds the code, `\n` between lines. Highlighted by language. |
@@ -153,7 +153,7 @@ fills in the defaults; the file it saves always holds the complete form.
 | `diagram` | `kind` (`"list"`, `"process"`, `"cycle"`, `"hierarchy"`, `"pyramid"`, `"radial"`), `title`, `items` (strings or `{ "text", "level" }`), `color` | A diagram drawn from a short list (like SmartArt). See *More blocks*. |
 | shape (inline) | `shape` (preset name: `rect`, `roundRect`, `ellipse`, `rightArrow`, `star5`, `wedgeRectCallout`, `flowChartDecision`, `line`…, or `textBox`, `picture`, `group`), `x`, `y`, `width`, `height` (points), `wrap`, `fill`, `line`, `lineWidth`, `text`/`md`/`blocks`, `rotate`, `children`, `src` (picture) | A shape, text box, freely placed picture or group anchored in a paragraph's `content`. See *Shapes and text boxes*. |
 | `pictures` | `layout` (`"grid"`, `"strip"`, `"featured"`, `"process"`, `"list"`, `"mosaic"`), `title`, `items` (`{ "src", "caption", "text" }`, at most 12), `color` | Pictures arranged with their captions (a picture layout). See *More blocks*. |
-| `callout` | `kind` (`"note"`, `"tip"`, `"important"`, `"warning"`, `"caution"`), `title`, text or `blocks` | A box that sets a passage apart. |
+| `callout` | `kind` (`"note"`, `"tip"`, `"important"`, `"warning"`, `"caution"`), `title`, text or `blocks`, `fold`, `reveal`, `tags` | A box that sets a passage apart. `"fold": "open"` or `"closed"` makes it collapsible; `"reveal": true` hides its content until clicked (answers, hints). |
 | `glossary`, `abbreviations` | `title`, `all` | The terms of `terms` used in the text, always up to date. |
 | `image` | `src`, `alt`, `caption`, `width`, `align`, `wrap`, `crop`, `rotate`, `flip`, `border` | See *Pictures*. |
 | `pagebreak` | — | Start a new page. |
@@ -399,6 +399,28 @@ With pictures, each `src` names an asset, as for an image:
 
 **Callouts** hold text (`text`, `md`, `content`) or `blocks`:
 `{ "type": "callout", "kind": "tip", "md": "Press **F3** to insert a snippet." }`.
+
+**One document, several versions.** Any paragraph, heading, list item or
+callout can carry `tags`: a word (`"answer": true`) or a name and a value
+(`"level": 2`, `"due": "2026-12-01"`). Top-level `variants` name the versions
+and the tags each one hides; `variant` is the one shown (left out: everything).
+The reader switches in one click; printing and exports follow the chosen one.
+Tag values also sort blocks (numbers, dates, text).
+
+```json
+{ "format": "folio/doc", "version": 1,
+  "variants": [{ "name": "Student", "hide": ["answer"] }, { "name": "Teacher", "hide": [] }],
+  "variant": "Student",
+  "blocks": [
+    { "type": "heading", "text": "Exercise 1" },
+    "What is 6 × 7?",
+    { "type": "callout", "kind": "tip", "title": "Hint", "reveal": true, "text": "Count by sevens." },
+    { "type": "paragraph", "text": "Answer: 42.", "tags": { "answer": true } },
+    { "type": "callout", "title": "Going further", "fold": "closed", "md": "Multiplication tables up to **12**." }
+  ] }
+```
+
+A rule in `hide` is a tag name (`"answer"`) or `name=value` (`"level=3"`).
 
 **Glossary and abbreviations.** Define each term once in `terms`
 (`{ "term": "WHO", "definition": "World Health Organization", "kind": "abbreviation" }`;

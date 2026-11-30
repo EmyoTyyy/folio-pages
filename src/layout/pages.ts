@@ -352,7 +352,8 @@ function linesOf(el: HTMLElement, frame: Frame): Line[] {
   const range = document.createRange()
   let n: Node | null
   while ((n = walker.nextNode())) {
-    if (!n.nodeValue) continue
+    // Les étiquettes dans la marge ne sont pas des lignes du texte.
+    if (!n.nodeValue || n.parentElement?.closest('.fp-tagchip')) continue
     range.selectNodeContents(n)
     for (const r of Array.from(range.getClientRects())) {
       if (r.height <= 0) continue
@@ -383,7 +384,8 @@ function collectBoxes(view: EditorView, styles: Record<string, StyleDef>, frame:
     const name = node.type.name
     if (TEXT_NODES.has(name)) {
       const el = view.nodeDOM(pos) as HTMLElement | null
-      if (!el || !(el instanceof HTMLElement)) return
+      // Caché (variante, titre replié, bloc fermé) : il ne prend pas de place.
+      if (!el || !(el instanceof HTMLElement) || !el.getClientRects().length) return
       const st = resolveStyle(styles, styleIdOf(node, ctx.inQuote))
       const r = rectOf(el, frame)
       const box: MBox = {
@@ -408,11 +410,20 @@ function collectBoxes(view: EditorView, styles: Record<string, StyleDef>, frame:
       return
     }
     if (name === 'callout') {
+      const el = view.nodeDOM(pos) as HTMLElement | null
+      if (!el || !el.getClientRects().length) return
+      // Bloc repliable fermé : son titre seul, d'un tenant.
+      if (el.dataset.fold === 'closed') {
+        out.push({ ...rectOf(el, frame), kind: 'atomic', before: pos, from: pos, to: pos + node.nodeSize })
+        return
+      }
       // Un saut de page avant le premier bloc d'un encadré passe avant l'encadré (son titre le suit).
       node.forEach((child, off, i) => visit(child, pos + 1 + off, { inQuote: false, itemStart: i === 0 ? pos : null }))
       return
     }
     if (name === 'bullet_list' || name === 'ordered_list' || name === 'check_list') {
+      const el = view.nodeDOM(pos) as HTMLElement | null
+      if (el && !el.getClientRects().length) return
       node.forEach((item, off) => {
         const itemPos = pos + 1 + off
         item.forEach((child, coff, i) => visit(child, itemPos + 1 + coff, { inQuote: ctx.inQuote, itemStart: i === 0 ? itemPos : null }))
@@ -427,7 +438,7 @@ function collectBoxes(view: EditorView, styles: Record<string, StyleDef>, frame:
       node.forEach((row, off, i) => {
         const rowPos = pos + 1 + off
         const el = view.nodeDOM(rowPos) as HTMLElement | null
-        if (!el) return
+        if (!el || !el.getClientRects().length) return
         const r = rectOf(el, frame)
         if (i === 0 && repeats) headHeight = r.bottom - r.top
         out.push({ ...r, kind: 'atomic', before: rowPos, from: rowPos, to: rowPos + row.nodeSize, row: true, table: pos, ...(repeats && i > 0 ? { repeatHeight: headHeight } : {}) })
@@ -435,7 +446,7 @@ function collectBoxes(view: EditorView, styles: Record<string, StyleDef>, frame:
       return
     }
     const el = view.nodeDOM(pos) as HTMLElement | null
-    if (!el || !(el instanceof HTMLElement)) return
+    if (!el || !(el instanceof HTMLElement) || !el.getClientRects().length) return
     const span = { before: pos, from: pos, to: pos + node.nodeSize }
     // Liste générée dont les lignes sont marquées : elle se coupe entre ses lignes, comme un paragraphe.
     if ((name === 'toc' || name === 'refblock') && el.querySelector('[data-row]')) {

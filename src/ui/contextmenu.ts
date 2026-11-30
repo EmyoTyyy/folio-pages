@@ -5,6 +5,7 @@
 // (ses suggestions d'orthographe ne sont accessibles que par lui).
 // Clavier : touche Menu ou Maj+F10 ; flèches, Entrée, Échap.
 
+import * as DS from './display'
 import { chartAt } from '../editor/chart'
 import { saveAttachment, selectedAttachment } from '../editor/attachment'
 import { diagramAt, listItemsAt } from '../editor/diagram'
@@ -502,7 +503,7 @@ function entriesFor(app: FolioApp, view: EditorView): Entry[] {
   // Texte : lien vers l'emplacement, police, paragraphe, synonymes, lecture, lien, commentaire.
   out.push('sep', { id: 'copy-link-location', label: t('ctx.copyLinkLoc'), icon: I.copyLinkLoc, soon: true })
   if (!m) {
-    out.push('sep', { id: 'font', label: t('ctx.font'), icon: I.font, disabled: !editable, run: () => P.fontDialog(app) }, { id: 'paragraph', label: t('ctx.paragraph'), icon: I.paragraph, disabled: !editable, run: () => P.paragraphDialog(app) })
+    out.push('sep', { id: 'font', label: t('ctx.font'), icon: I.font, disabled: !editable, run: () => P.fontDialog(app) }, { id: 'paragraph', label: t('ctx.paragraph'), icon: I.paragraph, disabled: !editable, run: () => P.paragraphDialog(app) }, { id: 'tags', label: t('tags.action'), icon: I.tag, disabled: !editable, run: () => DS.tagsDialog(app) })
   }
   // Synonymes et recherche en ligne (bloqués hors ligne) : le volet « Rechercher ».
   const word = O.wordAtCursor(app)

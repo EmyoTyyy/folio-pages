@@ -116,6 +116,7 @@ export type ExportLossCode =
   | 'ink'
   | 'chart-hf'
   | 'attachment'
+  | 'display'
 
 export interface Loss<C extends string = string> {
   code: C
@@ -1608,6 +1609,8 @@ class Exporter {
     await this.preparePictures()
     this.prepareComments()
     if (d.fonts.length) this.lose('font-embedded')
+    // Blocs repliables ou à révéler, titres repliés, étiquettes, variantes : le texte part, pas ces réglages.
+    for (let i = displayMarks(d); i > 0; i--) this.lose('display')
     const sections = this.sections()
     // Le texte des zones de texte : en fin de document, entre deux marques (withShapes l'y reprend).
     if (this.boxTexts.length) {
@@ -2002,6 +2005,23 @@ export function walkInlines(blocks: Block[], fn: (x: Inline) => void): void {
 }
 
 /** Document Folio Pages (forme complète) → fichier .docx. */
+/** Nombre de réglages d'affichage (format/display.ts) que le .docx ne sait pas garder. */
+function displayMarks(doc: FolioDoc): number {
+  let n = doc.variants?.length ? 1 : 0
+  const walk = (blocks: Block[]) => {
+    for (const b of blocks) {
+      if ((b.type === 'paragraph' || b.type === 'heading') && b.tags) n++
+      if (b.type === 'heading' && b.folded) n++
+      if (b.type === 'list') n += b.items.filter((it) => it.tags).length
+      if (b.type === 'callout' && (b.fold || b.reveal || b.tags)) n++
+      if (b.type === 'quote' || b.type === 'callout' || b.type === 'columns') walk(b.blocks)
+      if (b.type === 'table') b.rows.forEach((r) => r.forEach((c) => walk(c.blocks)))
+    }
+  }
+  walk(doc.blocks)
+  return n
+}
+
 export async function exportDocx(doc: FolioDoc, opts: ExportOptions = {}): Promise<ExportResult> {
   // Les diagrammes et dispositions d'images : des images SVG (avec une image PNG de repli), relues comme tels à l'import.
   return new Exporter(graphicsAsImages(doc, chartLookOf(doc)), opts).run()

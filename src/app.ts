@@ -312,8 +312,9 @@ export class FolioApp {
       },
       callout: {
         menu: (pos, anchor) => this.calloutMenu?.(pos, anchor),
-        labels: () => ({ icon: t('callout.kindMenu'), title: t('callout.rename') }),
+        labels: () => ({ icon: t('callout.kindMenu'), title: t('callout.rename'), fold: t('fold.close'), unfold: t('fold.open'), reveal: t('reveal.show'), hide: t('reveal.hide'), mask: t('reveal.mask') }),
       },
+      display: { labels: () => ({ fold: t('fold.heading'), unfold: t('fold.headingOpen') }) },
       math: this.mathHooks,
       links: {
         labels: () => ({ open: t('link.open'), edit: t('link.editShort'), remove: t('link.removeShort'), hint: t('link.ctrlClick', { key: /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl' }) }),
@@ -389,8 +390,11 @@ export class FolioApp {
   // --- état ---------------------------------------------------------------
 
   private dispatch(tr: Transaction): void {
+    const prev = this.view.state.doc
     const next = this.view.state.apply(tr)
     this.view.updateState(next)
+    // Copie en lecture seule : replier, déplier ou changer de variante n'est pas une modification à enregistrer.
+    if (this.lockedReadOnly && tr.getMeta('fp-display') && this.savedDoc?.eq(prev)) this.savedDoc = next.doc
     if (tr.docChanged) {
       this.saveFailed = false
       // Les autres vues du document reçoivent la modification (juste après).

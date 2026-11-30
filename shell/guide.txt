@@ -87,7 +87,13 @@
     above changes). Shapes and free pictures also work in headers and
     footers (a logo, a banner; "wrap": "behind" for a background).
   · callout: "kind" note, tip, important, warning or caution, "title",
-    then text/md or "blocks".
+    then text/md or "blocks"; "fold": "open" or "closed" (a collapsible
+    block), or "reveal": true (hidden until clicked: answers, hints).
+  · heading: "folded": true hides its part until the reader clicks.
+  · "tags" on a paragraph, heading, list item or callout: { "answer":
+    true, "level": 2 }. Top-level "variants": [{ "name": "Student",
+    "hide": ["answer"] }, { "name": "Teacher", "hide": [] }] and "variant"
+    (the chosen one): one click shows or hides tagged blocks.
   · divider: a horizontal line.   · pagebreak: start a new page.
   · image: "src" is "asset:<id>" with the picture in the top-level
     "assets": { "<id>": "data:image/png;base64,…" } (a data: URI in "src"

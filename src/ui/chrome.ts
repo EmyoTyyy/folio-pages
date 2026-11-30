@@ -2,6 +2,7 @@
 // commande, état, Enregistrer), ruban, bandeau de démonstration, page, barre
 // d'état (statistiques, zoom).
 
+import * as DS from './display'
 import { installWindows } from './windows'
 import * as CHART from './chart'
 import type { FolioApp } from '../app'
@@ -437,7 +438,10 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
   // Mode hors ligne : visible en permanence (un clic le désactive).
   const offlineChip = h('button', { type: 'button', class: 'fp-statusbar__btn fp-statusbar__offline', id: 'fp-offline', onclick: () => toggleOffline(app) }, icon(I.offline), h('span', {}))
   const lockChip = h('button', { type: 'button', class: 'fp-statusbar__btn fp-statusbar__lock', id: 'fp-lock', onclick: () => protectDialog(app) }, icon(I.lock), h('span', {}))
-  const statusbar = h('footer', { class: 'fp-statusbar' }, saveMode, lockChip, offlineChip, reportChip, h('span', { class: 'fp-statusbar__spacer' }), words, h('span', { class: 'fp-statusbar__zoom' }, zoomOut, zoomLabel, zoomIn))
+  // Variantes du document : la variante choisie, un clic pour en changer (lecture comprise).
+  const variantChip = h('button', { type: 'button', class: 'fp-statusbar__btn fp-statusbar__variant', id: 'fp-variant', 'aria-haspopup': 'menu' }, icon(I.variant), h('span', {}))
+  variantChip.addEventListener('click', () => new Popover({ anchor: variantChip, content: DS.variantMenu(app), name: 'variant' }))
+  const statusbar = h('footer', { class: 'fp-statusbar' }, saveMode, lockChip, offlineChip, reportChip, variantChip, h('span', { class: 'fp-statusbar__spacer' }), words, h('span', { class: 'fp-statusbar__zoom' }, zoomOut, zoomLabel, zoomIn))
 
   // Vue page : feuilles, coupure en pages, en-têtes et pieds de page.
   const pageView = new PageView(app, page, canvas, zoomBox)
@@ -649,6 +653,9 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
     pageCount.textContent = pageView.mode === 'page' ? t('pages.status', { page: Math.min(cur, n), n }) : pageView.mode === 'outline' ? t('ol.tab') : t('pages.web')
     lockChip.hidden = !app.isProtected
     offlineChip.hidden = !isOffline()
+    const variant = DS.variantLabel(app)
+    variantChip.hidden = !variant
+    if (variant) (variantChip.lastChild as HTMLElement).textContent = variant
     const release = availableUpdate()
     updateBtn.hidden = !release
     if (release) {

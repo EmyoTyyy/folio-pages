@@ -70,6 +70,10 @@ Rules that matter:
   `content`) also go in headers and footers; `"fixed": true` keeps one at its
   place on the page; a free picture takes `"clip": "ellipse"` to be cropped to
   a shape; `adjust.transparent` makes a plain background see-through.
+- One text for several readers (student and teacher, short and full): `tags`
+  on blocks (`{ "answer": true }`), top-level `variants` that hide some tags,
+  and `variant` for the one shown. A callout takes `"fold": "closed"` (opens on
+  click) or `"reveal": true` (an answer hidden until clicked).
 - Several documents (only when asked: chapters, annexes…): the first one
   carries the others in `documents`, each with a `key`; arrange them in
   folders with `tree` (see *Several documents in one file* in the guide).

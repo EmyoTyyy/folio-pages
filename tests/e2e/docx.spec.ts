@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { expect, test, type Download, type Page } from '@playwright/test'
 import { unzipSync, strFromU8, zipSync, strToU8 } from 'fflate'
 import { importDocx } from '../../src/docx/import'
+import { displayedDoc } from '../../src/format/display'
 import { BLANK, blankHtml, docJson, editor, installFakeFs, fsState, makeFile, mod, openEditor, watchErrors, writeFile } from './helpers'
 
 const FIXTURES = join(dirname(BLANK), '..', 'tests', 'fixtures', 'docx')
@@ -194,7 +195,9 @@ test.describe('exporter en .docx', () => {
     const errs = watchErrors(page)
     await plainBrowser(page)
     await openEditor(page, pathToFileURL(BLANK).href)
-    const before = await docJson(page)
+    // L'export suit l'affichage : le bloc fermé et la réponse à révéler de la démonstration partent sans leur texte.
+    const raw = await docJson(page)
+    const before = displayedDoc(raw)
     const download = await exportDocx(page)
     expect(download.suggestedFilename()).toMatch(/\.docx$/)
     const bytes = await bytesOf(download)
@@ -221,7 +224,7 @@ test.describe('exporter en .docx', () => {
     expect(body).toMatch(/<w:pStyle w:val="TOC\d"\/>[\s\S]*?<w:tab\/><w:t[^>]*>\d+</)
     expect(body).not.toContain('w:dirty="true"')
     // L'export ne modifie pas le document, ni son état d'enregistrement.
-    expect(await docJson(page)).toEqual(before)
+    expect(await docJson(page)).toEqual(raw)
     await expect(page.locator('#fp-status')).toHaveAttribute('data-state', 'pristine')
     errs.check()
   })

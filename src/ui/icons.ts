@@ -228,6 +228,8 @@ export const RIBBON_ICONS = {
   callout: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 4.5v15" stroke-width="3"/><path d="M8.5 9h8M8.5 13h8M8.5 16.5h5"/>'),
   checklist: svg('<rect x="3.5" y="4" width="5" height="5" rx="1"/><path d="m4.6 6.6 1.2 1.2 2-2.4"/><rect x="3.5" y="14" width="5" height="5" rx="1"/><path d="M11.5 6.5h9M11.5 16.5h9"/>'),
   multilevel: svg('<path d="M4 6h2M9 6h11M6.5 12h2M11.5 12h8.5M9 18h2M14 18h6"/>'),
+  tag: svg('<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z"/><circle cx="8" cy="8" r="1.6"/>'),
+  variant: svg('<rect x="3.5" y="4" width="10" height="13" rx="1.5"/><path d="M6 8h5M6 11h5"/><path d="M16.5 7.5h2a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-2"/><path d="M6 14h3" stroke-dasharray="1.5 1.5"/>'),
   sortAZ: svg('<path d="M7 4v15M4 16l3 3 3-3"/><path d="m13.5 11 2.5-7 2.5 7M14.3 9h3.4M13.5 14h5l-5 6h5"/>'),
   coverPage: svg('<path d="M6 3.5h12v17H6z"/><path d="M8.5 7h7M8.5 9.5h5"/><rect x="8.5" y="12.5" width="7" height="5" rx=".5"/>'),
   shapes: svg('<circle cx="8.5" cy="9" r="4.5"/><rect x="11" y="11" width="9" height="9" rx="1"/>'),

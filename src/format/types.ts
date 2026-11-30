@@ -398,6 +398,8 @@ export interface ParaProps {
   dir?: 'rtl' | 'ltr'
   /** Sans numéros de ligne (ses lignes ne comptent pas). */
   noLineNumbers?: true
+  /** Étiquettes (nom → valeur, true sans valeur) : pour cacher selon la variante, et pour trier. */
+  tags?: Tags
   /** Suivi des modifications : mise en forme du paragraphe changée. */
   formatChange?: ParaChange
 }
@@ -413,7 +415,16 @@ export interface InkStroke {
 
 export const INK_LIMITS = { strokes: 200, points: 4000, coord: 3000 }
 
-export const PARA_KEYS = ['align', 'indent', 'spacing', 'line', 'keepNext', 'keepLines', 'pageBreakBefore', 'shading', 'border', 'dropCap', 'ink', 'dir', 'noLineNumbers'] as const
+export const PARA_KEYS = ['align', 'indent', 'spacing', 'line', 'keepNext', 'keepLines', 'pageBreakBefore', 'shading', 'border', 'dropCap', 'ink', 'dir', 'noLineNumbers', 'tags'] as const
+
+/** Étiquettes d'un bloc : nom → valeur (texte), ou true pour une étiquette sans valeur. */
+export type Tags = Record<string, string | true>
+
+/** Variante du document : son nom, et les étiquettes (« nom » ou « nom=valeur ») des blocs qu'elle cache. */
+export interface Variant {
+  name: string
+  hide: string[]
+}
 
 export interface ListItem extends ParaProps {
   content: Inline[]
@@ -452,7 +463,8 @@ export interface Crop {
 
 export type Block =
   | ({ type: 'paragraph'; content: Inline[]; style?: string } & ParaProps)
-  | ({ type: 'heading'; level: number; content: Inline[] } & ParaProps)
+  /** `folded` : ce qui suit le titre (jusqu'au titre suivant de même niveau ou plus haut) est replié. */
+  | ({ type: 'heading'; level: number; content: Inline[]; folded?: true } & ParaProps)
   | {
       type: 'list'
       style: ListStyle
@@ -468,7 +480,17 @@ export type Block =
    * Encadré : une remarque mise à part (note, astuce, important, avertissement,
    * attention), avec un titre (celui du type s'il est absent).
    */
-  | { type: 'callout'; kind: CalloutKind; title?: string; blocks: Block[] }
+  | {
+      type: 'callout'
+      kind: CalloutKind
+      title?: string
+      blocks: Block[]
+      /** Bloc repliable : un clic sur le titre l'ouvre ou le ferme. */
+      fold?: 'open' | 'closed'
+      /** Bloc à révéler : le contenu est masqué jusqu'à un clic (à chaque ouverture du fichier). */
+      reveal?: true
+      tags?: Tags
+    }
   | { type: 'code'; language: string; text: string }
   | {
       type: 'table'
@@ -938,6 +960,9 @@ export interface FolioDoc {
   terms?: Term[]
   /** Formulaire protégé : seuls les champs de formulaire se remplissent. */
   formsOnly?: true
+  /** Variantes : chacune cache les blocs de certaines étiquettes ; `variant` est celle qui est choisie. */
+  variants?: Variant[]
+  variant?: string
   /** Plusieurs documents dans le fichier : la clé de celui-ci (liens « #clé:ancre », renvois). */
   key?: string
   /** Les autres documents du fichier (seulement dans le premier), chacun complet et indépendant. */

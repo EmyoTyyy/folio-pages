@@ -3,6 +3,8 @@
 import type { FolioApp } from '../app'
 import { calloutAt, insertCallout, removeCallout } from '../editor/callout'
 import { schema } from '../editor/schema'
+import { TextSelection } from 'prosemirror-state'
+import { tagsDialog } from './display'
 import { CALLOUT_KINDS, type CalloutKind } from '../format/types'
 import type { Key } from '../i18n/dict'
 import { t } from '../i18n/i18n'
@@ -29,6 +31,14 @@ export function calloutMenu(app: FolioApp, pos: number, anchor: HTMLElement): vo
     { class: 'fp-pop__list' },
     ...kindItems(node.attrs.kind as CalloutKind, (k) => app.view.dispatch(app.state.tr.setNodeMarkup(pos, null, { ...node.attrs, kind: k }))),
     h('div', { class: 'fp-pop__sep', role: 'separator' }),
+    // Repliable ou à révéler (l'un ou l'autre), et ses étiquettes.
+    popItem(t('callout.foldable'), () => setBox(app, pos, { fold: node.attrs.fold ? null : 'open', reveal: false }), { 'data-callout-action': 'fold', 'aria-checked': String(!!node.attrs.fold) }),
+    popItem(t('callout.revealable'), () => setBox(app, pos, { reveal: !node.attrs.reveal, fold: null }), { 'data-callout-action': 'reveal', 'aria-checked': String(!!node.attrs.reveal) }),
+    popItem(t('tags.boxAction'), () => {
+      app.view.dispatch(app.state.tr.setSelection(TextSelection.near(app.state.doc.resolve(pos + 1))))
+      tagsDialog(app, true)
+    }, { 'data-callout-action': 'tags' }),
+    h('div', { class: 'fp-pop__sep', role: 'separator' }),
     popItem(t('callout.renameAction'), () => (anchor.parentElement?.querySelector('.fp-callout__title') as HTMLElement | null)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), { 'data-callout-action': 'rename' }),
     popItem(t('callout.remove'), () => {
       const n = app.state.doc.nodeAt(pos)
@@ -37,6 +47,12 @@ export function calloutMenu(app: FolioApp, pos: number, anchor: HTMLElement): vo
     }, { 'data-callout-action': 'remove' }),
   )
   new Popover({ anchor, content: list, name: 'callout-kind' })
+}
+
+function setBox(app: FolioApp, pos: number, attrs: { fold?: 'open' | null; reveal?: boolean }): void {
+  const n = app.state.doc.nodeAt(pos)
+  if (n?.type === schema.nodes.callout) app.view.dispatch(app.state.tr.setNodeMarkup(pos, null, { ...n.attrs, ...attrs }))
+  app.focus()
 }
 
 /** Insertion → Encadré : un clic pour une remarque ; le menu pour les autres types. */
@@ -57,6 +73,9 @@ export function calloutButton(app: FolioApp): Ctl {
         'div',
         { class: 'fp-pop__list' },
         ...kindItems((here?.node.attrs.kind as CalloutKind) ?? null, insert),
+        h('div', { class: 'fp-pop__sep', role: 'separator' }),
+        popItem(t('callout.insertFold'), () => void (app.run(insertCallout('note', { fold: 'open', title: t('callout.foldTitle') })) || toast(t('callout.notHere'), { kind: 'info' })), { 'data-callout-insert': 'fold' }),
+        popItem(t('callout.insertReveal'), () => void (app.run(insertCallout('tip', { reveal: true, title: t('callout.revealTitle') })) || toast(t('callout.notHere'), { kind: 'info' })), { 'data-callout-insert': 'reveal' }),
         ...(here ? [h('div', { class: 'fp-pop__sep', role: 'separator' }), popItem(t('callout.remove'), () => void app.run(removeCallout), { 'data-callout-action': 'remove' })] : []),
       )
     },

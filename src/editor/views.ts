@@ -1,6 +1,8 @@
 // Vues de nœuds : images (redimensionnement, rognage, rotation, légende),
 // champs (valeur calculée), tableaux (attributs de style sur <table>).
 
+import { activeVariant, hiddenBy } from '../format/display'
+import type { Tags, Variant } from '../format/types'
 import { adjustCss, contourWrap, floatSide, REFLECTION_MASK } from '../format/picture'
 import { contourShape, outlinePoints } from './contour'
 import { displayScale } from '../layout/scale'
@@ -842,11 +844,14 @@ export function tocPlugin(pageOf: (pos: number) => string | null, onJump: (pos: 
 
 function collectHeadings(state: EditorState) {
   const out: { level: number; text: string; pos: number }[] = []
+  // Les titres cachés par la variante choisie n'y figurent pas (la table suit l'affichage).
+  const variant = activeVariant(state.doc.attrs.variants as Variant[], state.doc.attrs.variant as string | null)
   state.doc.descendants((node, pos) => {
     if (node.type.name === 'heading') {
-      out.push({ level: node.attrs.level, text: node.textContent.trim(), pos })
+      if (!hiddenBy(variant, node.attrs.tags as Tags | null)) out.push({ level: node.attrs.level, text: node.textContent.trim(), pos })
       return false
     }
+    if (node.type.name === 'callout' && hiddenBy(variant, node.attrs.tags as Tags | null)) return false
     return ['doc', 'blockquote', 'callout', 'columns'].includes(node.type.name)
   })
   return out

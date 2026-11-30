@@ -76,6 +76,7 @@ export interface ParaAttrs {
   ink?: unknown
   dir?: string | null
   noLineNumbers?: boolean
+  tags?: unknown
 }
 
 /** Attributs de paragraphe → déclarations CSS en ligne. */

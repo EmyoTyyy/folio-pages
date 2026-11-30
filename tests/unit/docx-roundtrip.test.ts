@@ -56,11 +56,13 @@ describe('aller-retour .docx', () => {
       const doc = demoDocument(lang, NOW)
       // Le logo est un dessin vectoriel : l'application en fait une image de repli (ici, un PNG tout prêt).
       const out = await exportDocx(doc, { now: new Date(NOW), rasterize: async () => PNG })
-      expect(out.losses.map((l) => l.code)).toEqual(['code-colors'])
+      // Le bloc repliable et le bloc à révéler de la démonstration : leur texte part, pas ces réglages (signalé).
+      expect(out.losses.map((l) => l.code).sort()).toEqual(['code-colors', 'display'])
       const back = open(out.bytes)
       expect(back.res.losses).toEqual([])
       expect(back.issues).toEqual([])
-      expect(comparable(back.doc)).toEqual(comparable(doc))
+      const plain = JSON.parse(JSON.stringify(doc), (k, v) => (['fold', 'reveal', 'folded', 'tags'].includes(k) ? undefined : v))
+      expect(comparable(back.doc)).toEqual(comparable(plain))
     }
   })
 })

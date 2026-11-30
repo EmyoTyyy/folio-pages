@@ -72,6 +72,7 @@ import { h, icon, shortcut } from './dom'
 import { RIBBON_ICONS as I } from './icons'
 import { colorPalette, highlightPalette } from './palette'
 import * as P from './panels'
+import * as DS from './display'
 import * as PL from './piclayout'
 import * as SH from './shapes'
 import { selectedShapes, setFixed } from '../editor/shapes'
@@ -803,7 +804,16 @@ function homeGroups(app: FolioApp): Group[] {
             id: 'sort',
             label: t('rb.sort'),
             icon: I.sortAZ,
-            menu: () => h('div', { class: 'fp-pop__list' }, popItem(t('rb.sortAsc'), () => sortBy(false), { 'data-sort': 'asc' }), popItem(t('rb.sortDesc'), () => sortBy(true), { 'data-sort': 'desc' })),
+            menu: () =>
+              h(
+                'div',
+                { class: 'fp-pop__list' },
+                popItem(t('rb.sortAsc'), () => sortBy(false), { 'data-sort': 'asc' }),
+                popItem(t('rb.sortDesc'), () => sortBy(true), { 'data-sort': 'desc' }),
+                popItem(t('sort.byTag'), () => DS.sortDialog(app), { 'data-sort': 'tag' }),
+                h('div', { class: 'fp-pop__sep', role: 'separator' }),
+                popItem(t('tags.action'), () => DS.tagsDialog(app), { 'data-sort': 'tags' }),
+              ),
           }),
           button({
             id: 'marks',
@@ -1895,6 +1905,8 @@ function viewGroups(app: FolioApp): Group[] {
             },
           }),
           check({ id: 'view-docs', label: t('tree.title'), get: () => !!getDocsPane()?.visible, set: (v) => getDocsPane()?.toggle(v) }),
+          // Variantes du document, titres repliés : un menu.
+          dropdown({ id: 'variant', label: t('variant.button'), icon: I.variant, menu: () => DS.variantMenu(app) }),
         ),
       ],
     },

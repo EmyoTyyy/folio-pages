@@ -77,8 +77,11 @@ export function measureLines(host: LineHost, distancePt: number): NumberedLine[]
       bands.push({ top: r.top, bottom: r.bottom, mainTop: r.top, mainH: r.height, col: colOf(r.left) })
     } else {
       range.selectNodeContents(el)
+      // La flèche d'un titre et les étiquettes dans la marge ne sont pas des lignes du texte.
+      const aside = Array.from(el.querySelectorAll('.fp-tagchip, .fp-fold-toggle')).map((x) => x.getBoundingClientRect())
+      const inAside = (r: DOMRect) => aside.some((a) => r.left >= a.left - 0.5 && r.right <= a.right + 0.5 && r.top >= a.top - 0.5 && r.bottom <= a.bottom + 0.5)
       for (const r of Array.from(range.getClientRects())) {
-        if (!(r.height > 0)) continue
+        if (!(r.height > 0) || inAside(r)) continue
         const col = colOf(r.left)
         const mid = r.top + r.height / 2
         const band = bands.find((b) => b.col === col && mid >= b.top && mid <= b.bottom)

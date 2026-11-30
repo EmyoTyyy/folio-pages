@@ -11,7 +11,7 @@
 
 import { chartAttrs, chartOf } from './chart'
 import { diagramAttrs, diagramOf } from './diagram'
-import type { PicturesBlock, ShapeInline } from '../format/types'
+import type { PicturesBlock, ShapeInline, Tags, Variant } from '../format/types'
 import { Mark, Node as PMNode } from 'prosemirror-model'
 import { EditorState } from 'prosemirror-state'
 import { TableMap, fixTables } from 'prosemirror-tables'
@@ -207,6 +207,7 @@ export function paraToAttrs(p: ParaProps): Record<string, unknown> {
     ink: p.ink?.length ? p.ink.map((s) => ({ ...s, points: [...s.points] })) : null,
     dir: p.dir ?? null,
     noLineNumbers: !!p.noLineNumbers,
+    tags: p.tags ? { ...p.tags } : null,
     fmtChange: p.formatChange ? { author: p.formatChange.author, date: p.formatChange.date, before: { ...p.formatChange.before } } : null,
   }
 }
@@ -232,6 +233,7 @@ export function paraFromAttrs(a: Record<string, unknown>): ParaProps {
   if (typeof a.border === 'string') p.border = a.border
   if (typeof a.dropCap === 'number') p.dropCap = a.dropCap
   if (a.dir === 'rtl' || a.dir === 'ltr') p.dir = a.dir
+  if (a.tags && typeof a.tags === 'object' && Object.keys(a.tags).length) p.tags = { ...(a.tags as Tags) }
   if (Array.isArray(a.ink) && a.ink.length) p.ink = (a.ink as InkStroke[]).map((s) => ({ ...s, points: [...s.points] }))
   const fc = a.fmtChange as ParaChange | null
   if (fc && typeof fc === 'object') p.formatChange = { author: fc.author, date: fc.date, before: { ...fc.before } }
@@ -336,7 +338,7 @@ function blockNodes(b: Block, ctx: ToCtx): PMNode[] {
     case 'paragraph':
       return [paragraph(b.content, b, b.style)]
     case 'heading':
-      return [n.heading.create({ level: Math.min(6, Math.max(1, b.level)), ...paraToAttrs(b) }, runsToInline(b.content))]
+      return [n.heading.create({ level: Math.min(6, Math.max(1, b.level)), ...paraToAttrs(b), folded: !!b.folded }, runsToInline(b.content))]
     case 'list':
       if (!b.items.length) return []
       return [listNode(buildTree(b.style, b.items.map((it) => ({ content: it.content, level: it.level, style: it.style, props: itemProps(it), checked: !!it.checked }))), b)]
@@ -347,7 +349,7 @@ function blockNodes(b: Block, ctx: ToCtx): PMNode[] {
     case 'callout': {
       // Ni encadré, ni colonnes, ni saut de section à l'intérieur : leur contenu est gardé.
       const inner = b.blocks.flatMap((x) => (x.type === 'callout' || x.type === 'columns' ? x.blocks : [x])).filter((x) => x.type !== 'section' && x.type !== 'columnbreak').flatMap((x) => blockNodes(x, ctx))
-      return [n.callout.create({ kind: b.kind, title: b.title ?? '' }, inner.length ? inner : [n.paragraph.create()])]
+      return [n.callout.create({ kind: b.kind, title: b.title ?? '', fold: b.fold ?? null, reveal: !!b.reveal, tags: b.tags ? { ...b.tags } : null }, inner.length ? inner : [n.paragraph.create()])]
     }
     case 'code': {
       const text = clean(b.text).replace(/\r\n?/g, '\n')
@@ -489,6 +491,8 @@ export function designAttrs(
     lineNumbers?: FolioDoc['lineNumbers']
     watermark?: FolioDoc['watermark']
     goal?: FolioDoc['goal']
+    variants?: FolioDoc['variants']
+    variant?: FolioDoc['variant']
     terms?: FolioDoc['terms']
     sources?: FolioDoc['sources']
     citationStyle?: FolioDoc['citationStyle']
@@ -521,6 +525,8 @@ export function designAttrs(
     // L'image du filigrane voyage avec ses données (comme celles des en-têtes).
     watermark: doc.watermark ? { ...copy(doc.watermark), ...(doc.watermark.image && 'assets' in doc ? { image: (doc as FolioDoc).assets[doc.watermark.image.slice(6)] ?? '' } : {}) } : null,
     goal: doc.goal ? { ...doc.goal } : null,
+    variants: copy(doc.variants ?? []),
+    variant: doc.variant ?? null,
     formsOnly: !!(doc as FolioDoc).formsOnly,
     hfAssets,
     theme: cloneTheme(doc.theme),
@@ -669,11 +675,19 @@ function pmBlock(node: PMNode, ctx: FromCtx): Block | null {
       return p
     }
     case n.heading:
-      return { type: 'heading', level: node.attrs.level, content: inlineToRuns(node), ...paraFromAttrs(node.attrs) }
+      return { type: 'heading', level: node.attrs.level, content: inlineToRuns(node), ...paraFromAttrs(node.attrs), ...(node.attrs.folded ? { folded: true as const } : {}) }
     case n.blockquote:
       return { type: 'quote', blocks: pmBlocks(node, ctx) }
     case n.callout:
-      return { type: 'callout', kind: node.attrs.kind, ...(node.attrs.title ? { title: node.attrs.title } : {}), blocks: pmBlocks(node, ctx) }
+      return {
+        type: 'callout',
+        kind: node.attrs.kind,
+        ...(node.attrs.title ? { title: node.attrs.title } : {}),
+        blocks: pmBlocks(node, ctx),
+        ...(node.attrs.fold === 'open' || node.attrs.fold === 'closed' ? { fold: node.attrs.fold } : {}),
+        ...(node.attrs.reveal ? { reveal: true as const } : {}),
+        ...(node.attrs.tags && Object.keys(node.attrs.tags).length ? { tags: { ...(node.attrs.tags as Tags) } } : {}),
+      }
     case n.code_block:
       return { type: 'code', language: node.attrs.language, text: node.textContent }
     case n.horizontal_rule:
@@ -934,6 +948,8 @@ export function pmToDoc(node: PMNode, identity: Identity): FolioDoc {
     ...(a.watermark ? { watermark: storeWatermark(a.watermark as Watermark, assets) } : {}),
     ...(a.goal ? { goal: { ...(a.goal as WritingGoal) } } : {}),
     ...(a.formsOnly ? { formsOnly: true as const } : {}),
+    ...((a.variants as Variant[] | undefined)?.length ? { variants: copy(a.variants as Variant[]) } : {}),
+    ...(typeof a.variant === 'string' && a.variant ? { variant: a.variant } : {}),
     // Réglages du fichier, posés par l'application à l'enregistrement (modèle, lecture seule).
     template: false,
     readOnly: false,

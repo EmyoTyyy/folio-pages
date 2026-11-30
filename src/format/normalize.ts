@@ -6,6 +6,7 @@
 // nommés, les images et leurs ressources, le champ `markdown`, l'identité et
 // les dates.
 
+import { activeVariant, cleanTags, cleanVariants } from './display'
 import { CHART_LIMITS, chartFromRows, parseNumber } from './chart'
 import { DIAGRAM_COLORS, DIAGRAM_KINDS, DIAGRAM_LIMITS, itemsFromText } from './diagram'
 import { picturesFrom } from './pictures'
@@ -540,11 +541,13 @@ export function paraFrom(o: Raw): ParaProps {
   if (ink.length) p.ink = ink
   if (o.dir === 'rtl' || o.dir === 'ltr') p.dir = o.dir
   if (o.noLineNumbers === true) p.noLineNumbers = true
+  const tags = cleanTags(o.tags)
+  if (tags) p.tags = tags
   const fc = o.formatChange
   if (fc && typeof fc === 'object') {
     const raw = ((fc as Raw).before ?? {}) as Raw
-    const { ink, formatChange, ...props } = paraFrom(typeof raw === 'object' ? { ...raw, formatChange: undefined } : {})
-    void ink, formatChange
+    const { ink, formatChange, tags, ...props } = paraFrom(typeof raw === 'object' ? { ...raw, formatChange: undefined } : {})
+    void ink, formatChange, tags
     const before: ParaBefore = { ...props }
     if (raw.kind === 'paragraph' || raw.kind === 'heading') before.kind = raw.kind
     if (typeof raw.level === 'number' && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= 6) before.level = raw.level
@@ -633,7 +636,7 @@ function normalizeBlock(b: Raw, path: string, ctx: Ctx): Block[] {
       return [applyParagraphStyle(p, b.style, path, ctx)]
     }
     case 'heading':
-      return [{ type: 'heading', level: Number(b.level ?? 1), content: inlineFrom(b, path, ctx), ...paraFrom(b) }]
+      return [{ type: 'heading', level: Number(b.level ?? 1), content: inlineFrom(b, path, ctx), ...paraFrom(b), ...(b.folded === true ? { folded: true as const } : {}) }]
     case 'list':
       return normalizeList(b, path, ctx)
     case 'quote': {
@@ -660,7 +663,18 @@ function normalizeBlock(b: Raw, path: string, ctx: Ctx): Block[] {
       }
       blocks = flattenForCallout(blocks, path, ctx)
       const title = typeof b.title === 'string' ? b.title.replace(/\s+/g, ' ').trim() : ''
-      return [{ type: 'callout', kind: (b.kind as CalloutKind) ?? 'note', ...(title ? { title } : {}), blocks: blocks.length ? blocks : [{ type: 'paragraph', content: [] }] }]
+      const tags = cleanTags(b.tags)
+      return [
+        {
+          type: 'callout',
+          kind: (b.kind as CalloutKind) ?? 'note',
+          ...(title ? { title } : {}),
+          blocks: blocks.length ? blocks : [{ type: 'paragraph', content: [] }],
+          ...(b.fold === 'open' || b.fold === 'closed' ? { fold: b.fold } : {}),
+          ...(b.reveal === true ? { reveal: true as const } : {}),
+          ...(tags ? { tags } : {}),
+        },
+      ]
     }
     case 'code':
       return [{ type: 'code', language: String(b.language ?? ''), text: String(b.text ?? '') }]
@@ -1064,7 +1078,9 @@ function normalizeStyles(raw: Raw | undefined, report: Report): Record<string, S
   const out: Record<string, StyleDef> = {}
   for (const id of Object.keys(raw)) {
     const o = raw[id] as Raw
-    const d: StyleDef = cleanStyle({ ...(o as StyleDef), ...paraFrom(o) })
+    const { tags, ...props } = paraFrom(o)
+    void tags
+    const d: StyleDef = cleanStyle({ ...(o as StyleDef), ...props })
     // Les booléens d'un style peuvent valoir false (un titre non gras).
     for (const k of ['keepNext', 'keepLines', 'pageBreakBefore'] as const) if (typeof o[k] === 'boolean') d[k] = o[k] as boolean
     for (const k of ['color'] as const) if (typeof d[k] === 'string') d[k] = parseColor(d[k]!) ?? undefined
@@ -1312,6 +1328,8 @@ export function normalizeDoc(raw: Raw, report: Report, now: string, known: Recor
   blocks = fixImagesDeep(blocks, 'blocks', ctx)
   const watermark = normalizeWatermark(raw.watermark as Raw | undefined, ctx)
   const lineNumbers = lineNumbersFrom(raw.lineNumbers)
+  const variants = cleanVariants(raw.variants)
+  const variant = typeof raw.variant === 'string' ? activeVariant(variants, raw.variant)?.name : undefined
   const goalRaw = raw.goal as Raw | undefined
   const goal = goalRaw && typeof goalRaw.words === 'number' ? { words: goalRaw.words, ...(typeof goalRaw.deadline === 'string' && !Number.isNaN(Date.parse(goalRaw.deadline)) ? { deadline: goalRaw.deadline } : {}) } : null
 
@@ -1341,6 +1359,8 @@ export function normalizeDoc(raw: Raw, report: Report, now: string, known: Recor
     ...(watermark ? { watermark } : {}),
     ...(goal ? { goal } : {}),
     ...(raw.formsOnly === true ? { formsOnly: true as const } : {}),
+    ...(variants.length ? { variants } : {}),
+    ...(variant ? { variant } : {}),
     template: raw.template === true,
     readOnly: raw.readOnly === true,
     ...(typeof raw.key === 'string' && raw.key ? { key: raw.key } : {}),

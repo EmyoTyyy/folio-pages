@@ -7,7 +7,8 @@ import { TextSelection, type Command, type EditorState } from 'prosemirror-state
 import { findWrapping } from 'prosemirror-transform'
 import type { EditorView, NodeView } from 'prosemirror-view'
 import { calloutLabel } from '../format/callout'
-import { CALLOUT_KINDS, type CalloutKind } from '../format/types'
+import { CALLOUT_KINDS, type CalloutKind, type Tags } from '../format/types'
+import { displayKey, tagLabel, toggleFold, toggleReveal } from './display'
 import { schema } from './schema'
 
 const n = schema.nodes
@@ -15,8 +16,8 @@ const n = schema.nodes
 export interface CalloutHooks {
   /** Menu du type (changer de type, retirer l'encadré), ouvert depuis l'icône. */
   menu: (pos: number, anchor: HTMLElement) => void
-  /** Libellé de l'icône et du titre (infobulles). */
-  labels: () => { icon: string; title: string }
+  /** Libellé de l'icône et du titre (infobulles), des blocs repliables et à révéler. */
+  labels: () => { icon: string; title: string; fold?: string; unfold?: string; reveal?: string; hide?: string; mask?: string }
 }
 
 /** Titre affiché : le sien, ou celui du type dans la langue du document (de l'interface à défaut). */
@@ -29,6 +30,10 @@ export class CalloutView implements NodeView {
   private head: HTMLElement
   private icon: HTMLButtonElement
   private title: HTMLElement
+  private chevron: HTMLButtonElement
+  private eye: HTMLButtonElement
+  private mask: HTMLElement
+  private tags: HTMLElement
   private editing: HTMLInputElement | null = null
 
   constructor(
@@ -49,26 +54,77 @@ export class CalloutView implements NodeView {
     this.icon.tabIndex = -1
     this.title = document.createElement('span')
     this.title.className = 'fp-callout__title'
-    this.head.append(this.icon, this.title)
+    // Bloc repliable : la flèche ; bloc à révéler : le bouton Afficher/Masquer et le cache du contenu.
+    this.chevron = document.createElement('button')
+    this.chevron.type = 'button'
+    this.chevron.className = 'fp-callout__fold'
+    this.chevron.tabIndex = -1
+    this.eye = document.createElement('button')
+    this.eye.type = 'button'
+    this.eye.className = 'fp-callout__reveal'
+    this.eye.tabIndex = -1
+    this.tags = document.createElement('span')
+    this.tags.className = 'fp-tagchip fp-tagchip--box'
+    this.head.append(this.chevron, this.icon, this.title, this.tags, this.eye)
     this.contentDOM = document.createElement('div')
     this.contentDOM.className = 'fp-callout__body'
-    this.dom.append(this.head, this.contentDOM)
+    this.mask = document.createElement('div')
+    this.mask.className = 'fp-callout__mask'
+    this.mask.contentEditable = 'false'
+    this.dom.append(this.head, this.contentDOM, this.mask)
+    for (const el of [this.chevron, this.eye, this.mask]) el.addEventListener('mousedown', (e) => e.preventDefault())
+    this.chevron.addEventListener('click', () => this.act(toggleFold))
+    this.eye.addEventListener('click', () => this.act(toggleReveal))
+    this.mask.addEventListener('click', () => this.act(toggleReveal))
     this.icon.addEventListener('mousedown', (e) => e.preventDefault())
     this.icon.addEventListener('click', () => {
       const pos = this.getPos()
       if (pos !== undefined && this.view.editable) this.hooks?.menu(pos, this.icon)
     })
     this.title.addEventListener('mousedown', (e) => {
-      if (!this.view.editable) return
+      // En lecture, le titre d'un bloc repliable l'ouvre ou le ferme.
+      if (!this.view.editable) {
+        if (this.node.attrs.fold) {
+          e.preventDefault()
+          this.act(toggleFold)
+        }
+        return
+      }
       e.preventDefault()
       this.startRename()
     })
     this.render()
   }
 
+  private act(cmd: (pos: number) => Command): void {
+    const pos = this.getPos()
+    if (pos !== undefined) cmd(pos)(this.view.state, this.view.dispatch)
+  }
+
   private render(): void {
     const labels = this.hooks?.labels()
     this.dom.dataset.kind = this.node.attrs.kind
+    const fold = this.node.attrs.fold as string | null
+    if (fold) this.dom.dataset.fold = fold
+    else delete this.dom.dataset.fold
+    this.chevron.hidden = !fold
+    const tip = fold === 'closed' ? labels?.unfold : labels?.fold
+    this.chevron.title = tip ?? ''
+    this.chevron.setAttribute('aria-label', tip ?? '')
+    this.chevron.setAttribute('aria-expanded', String(fold !== 'closed'))
+    const tags = this.node.attrs.tags as Tags | null
+    this.tags.hidden = !tags
+    this.tags.textContent = tags ? tagLabel(tags) : ''
+    const reveal = !!this.node.attrs.reveal
+    this.dom.toggleAttribute('data-reveal', reveal)
+    this.eye.hidden = this.mask.hidden = !reveal
+    if (reveal) {
+      const pos = this.getPos()
+      const shown = pos !== undefined && !!displayKey.getState(this.view.state)?.revealed.includes(pos)
+      this.eye.textContent = (shown ? labels?.hide : labels?.reveal) ?? ''
+      this.eye.setAttribute('aria-pressed', String(shown))
+      this.mask.textContent = labels?.mask ?? ''
+    }
     this.icon.title = labels?.icon ?? ''
     this.icon.setAttribute('aria-label', labels?.icon ?? '')
     if (!this.editing) {
@@ -123,11 +179,11 @@ export class CalloutView implements NodeView {
   }
 
   stopEvent(e: Event): boolean {
-    return this.head.contains(e.target as Node)
+    return this.head.contains(e.target as Node) || this.mask.contains(e.target as Node)
   }
 
   ignoreMutation(m: MutationRecord | { type: 'selection'; target: Node }): boolean {
-    return this.head.contains(m.target)
+    return this.head.contains(m.target) || this.mask.contains(m.target) || (m.target === this.dom && m.type === 'attributes')
   }
 }
 
@@ -143,19 +199,22 @@ export function calloutAt(state: EditorState): { node: PMNode; pos: number } | n
  * sinon un encadré vide, après le bloc du curseur, reçoit le curseur. Dans un
  * encadré, change son type.
  */
-export function insertCallout(kind: CalloutKind): Command {
+export function insertCallout(kind: CalloutKind, extra: { fold?: 'open' | 'closed'; reveal?: boolean; title?: string } = {}): Command {
   return (state, dispatch) => {
     const here = calloutAt(state)
     if (here) {
-      if (dispatch) dispatch(state.tr.setNodeMarkup(here.pos, null, { ...here.node.attrs, kind }))
+      // Dans un encadré : il devient repliable ou à révéler (un seul des deux), ou change de type.
+      const attrs = extra.fold ? { fold: here.node.attrs.fold ?? extra.fold, reveal: false } : extra.reveal ? { reveal: true, fold: null } : { kind }
+      if (dispatch) dispatch(state.tr.setNodeMarkup(here.pos, null, { ...here.node.attrs, ...attrs, ...(extra.title && !here.node.attrs.title ? { title: extra.title } : {}) }))
       return true
     }
+    const attrs = { kind, fold: extra.fold ?? null, reveal: !!extra.reveal, title: extra.title ?? '' }
     const { $from, $to, empty } = state.selection
     const hosts = [n.doc, n.blockquote, n.columns]
     const range = $from.blockRange($to, (node) => hosts.includes(node.type))
     if (!range) return false
     if (!empty || ($from.parent.isTextblock && $from.parent.content.size === 0)) {
-      const wrapping = findWrapping(range, n.callout, { kind })
+      const wrapping = findWrapping(range, n.callout, attrs)
       if (!wrapping) return false
       if (dispatch) dispatch(state.tr.wrap(range, wrapping).scrollIntoView())
       return true
@@ -163,7 +222,7 @@ export function insertCallout(kind: CalloutKind): Command {
     const at = range.end
     if (!range.parent.canReplaceWith(range.endIndex, range.endIndex, n.callout)) return false
     if (dispatch) {
-      const tr = state.tr.insert(at, n.callout.create({ kind }, n.paragraph.create()))
+      const tr = state.tr.insert(at, n.callout.create(attrs, n.paragraph.create()))
       tr.setSelection(TextSelection.create(tr.doc, at + 2))
       dispatch(tr.scrollIntoView())
     }

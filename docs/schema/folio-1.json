@@ -1323,6 +1323,31 @@
                     "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
                     "type": "boolean"
                   },
+                  "tags": {
+                    "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "description": "true: a tag without a value.",
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "number",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        {
+                          "type": "string",
+                          "maxLength": 80
+                        }
+                      ]
+                    },
+                    "maxProperties": 20
+                  },
                   "dir": {
                     "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",
                     "type": "string",
@@ -1499,6 +1524,40 @@
     "formsOnly": {
       "description": "A protected form: only the form fields can be filled in.",
       "type": "boolean"
+    },
+    "variants": {
+      "description": "Variants of the document, picked in one click (View → Variant): each hides the blocks with some tags. Printing and exports follow the chosen one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Name shown in the Variant menu, for example \"Student\" or \"Teacher\".",
+            "type": "string",
+            "maxLength": 60
+          },
+          "hide": {
+            "description": "Blocks carrying one of these tags are hidden in this variant.",
+            "type": "array",
+            "items": {
+              "description": "A tag name (\"answer\") or name=value (\"level=3\").",
+              "type": "string",
+              "maxLength": 130
+            },
+            "maxItems": 40
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "maxItems": 20
+    },
+    "variant": {
+      "description": "The chosen variant (its name); left out: everything is shown.",
+      "type": "string",
+      "maxLength": 60
     },
     "goal": {
       "description": "A writing goal: the status bar shows the progress towards it.",
@@ -1803,6 +1862,31 @@
               "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
               "type": "boolean"
             },
+            "tags": {
+              "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "description": "true: a tag without a value.",
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -1000000000000,
+                    "maximum": 1000000000000
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                ]
+              },
+              "maxProperties": 20
+            },
             "dir": {
               "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",
               "type": "string",
@@ -1961,6 +2045,31 @@
                     "noLineNumbers": {
                       "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
                       "type": "boolean"
+                    },
+                    "tags": {
+                      "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+                      "type": "object",
+                      "propertyNames": {
+                        "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "description": "true: a tag without a value.",
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "number",
+                            "minimum": -1000000000000,
+                            "maximum": 1000000000000
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 80
+                          }
+                        ]
+                      },
+                      "maxProperties": 20
                     },
                     "dir": {
                       "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",
@@ -2128,6 +2237,31 @@
               "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
               "type": "boolean"
             },
+            "tags": {
+              "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "description": "true: a tag without a value.",
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -1000000000000,
+                    "maximum": 1000000000000
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                ]
+              },
+              "maxProperties": 20
+            },
             "dir": {
               "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",
               "type": "string",
@@ -2287,6 +2421,31 @@
                       "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
                       "type": "boolean"
                     },
+                    "tags": {
+                      "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+                      "type": "object",
+                      "propertyNames": {
+                        "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "description": "true: a tag without a value.",
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "number",
+                            "minimum": -1000000000000,
+                            "maximum": 1000000000000
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 80
+                          }
+                        ]
+                      },
+                      "maxProperties": 20
+                    },
                     "dir": {
                       "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",
                       "type": "string",
@@ -2320,6 +2479,10 @@
                 }
               },
               "additionalProperties": false
+            },
+            "folded": {
+              "description": "Folded: what follows the heading (up to the next heading of the same or a higher level) is hidden until the reader clicks its arrow.",
+              "type": "boolean"
             }
           },
           "additionalProperties": false,
@@ -2518,6 +2681,43 @@
                 ]
               },
               "maxItems": 100000
+            },
+            "fold": {
+              "description": "A collapsible box: a click on the title opens or closes it. \"closed\" shows only the title.",
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            },
+            "reveal": {
+              "description": "A reveal box (an answer, a hint): the content is hidden until the reader clicks it, each time the file is opened; printed blank.",
+              "type": "boolean"
+            },
+            "tags": {
+              "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "description": "true: a tag without a value.",
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -1000000000000,
+                    "maximum": 1000000000000
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                ]
+              },
+              "maxProperties": 20
             }
           },
           "additionalProperties": false,
@@ -5068,6 +5268,31 @@
                         "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
                         "type": "boolean"
                       },
+                      "tags": {
+                        "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+                        "type": "object",
+                        "propertyNames": {
+                          "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+                        },
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "description": "true: a tag without a value.",
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "number",
+                              "minimum": -1000000000000,
+                              "maximum": 1000000000000
+                            },
+                            {
+                              "type": "string",
+                              "maxLength": 80
+                            }
+                          ]
+                        },
+                        "maxProperties": 20
+                      },
                       "dir": {
                         "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",
                         "type": "string",
@@ -5244,6 +5469,40 @@
         "formsOnly": {
           "description": "A protected form: only the form fields can be filled in.",
           "type": "boolean"
+        },
+        "variants": {
+          "description": "Variants of the document, picked in one click (View → Variant): each hides the blocks with some tags. Printing and exports follow the chosen one.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "description": "Name shown in the Variant menu, for example \"Student\" or \"Teacher\".",
+                "type": "string",
+                "maxLength": 60
+              },
+              "hide": {
+                "description": "Blocks carrying one of these tags are hidden in this variant.",
+                "type": "array",
+                "items": {
+                  "description": "A tag name (\"answer\") or name=value (\"level=3\").",
+                  "type": "string",
+                  "maxLength": 130
+                },
+                "maxItems": 40
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ]
+          },
+          "maxItems": 20
+        },
+        "variant": {
+          "description": "The chosen variant (its name); left out: everything is shown.",
+          "type": "string",
+          "maxLength": 60
         },
         "goal": {
           "description": "A writing goal: the status bar shows the progress towards it.",
@@ -8684,6 +8943,31 @@
           "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
           "type": "boolean"
         },
+        "tags": {
+          "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "description": "true: a tag without a value.",
+                "type": "boolean"
+              },
+              {
+                "type": "number",
+                "minimum": -1000000000000,
+                "maximum": 1000000000000
+              },
+              {
+                "type": "string",
+                "maxLength": 80
+              }
+            ]
+          },
+          "maxProperties": 20
+        },
         "dir": {
           "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",
           "type": "string",
@@ -8842,6 +9126,31 @@
                 "noLineNumbers": {
                   "description": "Leave this paragraph out of the line numbers (its lines are not counted).",
                   "type": "boolean"
+                },
+                "tags": {
+                  "description": "Tags on this block: { \"answer\": true, \"priority\": 2, \"level\": \"beginner\" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.",
+                  "type": "object",
+                  "propertyNames": {
+                    "pattern": "^\\s*[^\\s=\\u0000-\\u001f][^=\\u0000-\\u001f]{0,47}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "description": "true: a tag without a value.",
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "number",
+                        "minimum": -1000000000000,
+                        "maximum": 1000000000000
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    ]
+                  },
+                  "maxProperties": 20
                 },
                 "dir": {
                   "description": "Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.",

@@ -4,10 +4,14 @@
 //   l'originale dans la copie exportée.
 // - Position fixe sur la page : une page web, un livre numérique ou du Markdown
 //   n'ont pas de pages ; la forme se place depuis son paragraphe, là où elle se voit.
+// - Le document tel qu'affiché : sans les blocs cachés par la variante choisie,
+//   sans ce qui suit un titre replié, blocs repliables fermés réduits à leur
+//   titre, blocs à révéler laissés en blanc (format/display.ts).
 
 import type { FolioApp } from '../app'
 import { fixedOffsets } from '../editor/shapes'
 import { keyedPng } from '../editor/transparent'
+import { displayedDoc } from '../format/display'
 import type { FolioDoc } from '../format/types'
 
 type Raw = Record<string, unknown>
@@ -72,6 +76,6 @@ export function unfixShapes(app: FolioApp, doc: FolioDoc): FolioDoc {
 /** Le document à exporter : `pages` (le format a des pages : .docx, .odt) garde les positions fixes. */
 export async function exportDoc(app: FolioApp, pages: boolean): Promise<FolioDoc> {
   // getDoc() donne une copie neuve : on peut la modifier.
-  const doc = await bakeTransparent(app.getDoc())
+  const doc = await bakeTransparent(displayedDoc(app.getDoc()))
   return pages ? doc : unfixShapes(app, doc)
 }

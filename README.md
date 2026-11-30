@@ -38,7 +38,7 @@ While you write, a backup copy is kept **in your browser only**. If the tab or
 the browser closes before you save, reopen the file: Folio Pages offers to
 restore the changes, and warns you if the backup is older than the file.
 
-## What it does (version 0.19)
+## What it does (version 0.20)
 
 - **A ribbon**: File first, then Home, Insert, Design, Layout, References,
   Mailings, Review, View, AI and Help, with contextual Table, Picture Format and
@@ -186,6 +186,18 @@ restore the changes, and warns you if the backup is older than the file.
   corrections, and go back into the text in one click. In `.docx` they are real
   shapes, text boxes and anchored pictures (and come back as such); in
   `.odt`, LibreOffice shapes and frames.
+- **Customisable documents (new in 0.20)**: **Insert → Callout → Collapsible
+  block** opens and closes with a click on its title; **Reveal block** hides an
+  answer or a hint until the reader clicks it (each time the file opens; it
+  prints blank, leaving room to answer). Every heading has an arrow in the
+  margin to collapse its part. Right-click → **Tags…** marks paragraphs, list
+  items or callouts with a word (“answer”) or a name and a value (“priority” =
+  2); **View → Variant** names versions that hide some tags (“Student” without
+  the answers, “Teacher” with them) and switches in one click, also from the
+  status bar and in read-only copies, where it is not a change to save.
+  **Home → Sort → Sort by tag…** orders a selection or a list by a tag value
+  (numbers, dates, text; same values stay together). Printing and exports follow
+  what is shown; the table of contents leaves out hidden headings.
 - **Objects (new in 0.19)**: bring forward, send backward and group from the
   picture tab too (Shift+click a picture to add it to the chosen shapes);
   **Wrap Text → Fix Position on Page** keeps a shape or picture in place when

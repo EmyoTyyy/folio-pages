@@ -5,6 +5,7 @@
 // (ruban, menus, raccourcis) les appelle, et les tests les vérifient sans
 // navigateur.
 
+import { sortNodes } from './display'
 import { firstStrong } from '../format/bidi'
 import { lift, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands'
 import { Fragment, NodeRange, type Mark, type MarkType, type Node as PMNode, type NodeType } from 'prosemirror-model'
@@ -857,7 +858,7 @@ export function setSectionAttrs(attrs: Record<string, unknown>): Command {
  * éléments de la liste où se trouve la sélection, par ordre alphabétique (les
  * nombres en nombres, sans tenir compte de la casse ni des accents).
  */
-export function sortParagraphs(desc: boolean, lang?: string): Command {
+export function sortParagraphs(desc: boolean, lang?: string, by: string | null = null): Command {
   return (state, dispatch) => {
     const { $from, $to } = state.selection
     const isList = isListNode
@@ -876,8 +877,8 @@ export function sortParagraphs(desc: boolean, lang?: string): Command {
     for (let i = range.startIndex; i < range.endIndex; i++) nodes.push(range.parent.child(i))
     // Seulement des blocs de texte (ou des éléments de liste) : un tableau ou une image ne se trient pas.
     if (!nodes.every((n) => n.isTextblock || n.type === schema.nodes.list_item)) return false
-    const coll = new Intl.Collator(lang || undefined, { numeric: true, sensitivity: 'base' })
-    const sorted = [...nodes].sort((a, b) => (desc ? -1 : 1) * coll.compare(a.textContent.trim(), b.textContent.trim()))
+    // Par le texte, ou par la valeur d'une étiquette (nombres, dates, texte ; sans valeur : à la fin).
+    const sorted = sortNodes(nodes, by, desc, lang)
     if (sorted.every((n, i) => n === nodes[i])) return true
     if (dispatch) {
       const tr = state.tr.replaceWith(range.start, range.end, Fragment.from(sorted))

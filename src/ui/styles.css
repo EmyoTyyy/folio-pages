@@ -8936,3 +8936,214 @@ body.fp-shape-dragging * {
     animation: none;
   }
 }
+
+/* --- Documents personnalisables (0.20) : blocs cachés, titres repliés, étiquettes, blocs repliables et à révéler --- */
+.fp-prose .fp-gone {
+  display: none !important;
+}
+.fp-prose > :is(h1, h2, h3, h4, h5, h6),
+.fp-prose [data-tagged] {
+  position: relative;
+}
+/* La flèche d'un titre : dans la marge, visible au survol (toujours quand il est replié). */
+.fp-fold-toggle {
+  position: absolute;
+  inset-inline-start: -1.45rem;
+  top: 0.2em;
+  top: calc(0.5lh - 0.55rem);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 4px;
+  color: var(--fp-text-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+  user-select: none;
+}
+.fp-fold-toggle::before,
+.fp-callout__fold::before {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-20%) rotate(45deg);
+  transition: transform 0.15s;
+}
+.fp-fold-toggle.is-folded::before,
+.fp-callout[data-fold='closed'] .fp-callout__fold::before {
+  transform: rotate(-45deg);
+}
+[dir='rtl'] .fp-fold-toggle.is-folded::before,
+[dir='rtl'] .fp-callout[data-fold='closed'] .fp-callout__fold::before {
+  transform: rotate(135deg);
+}
+:is(h1, h2, h3, h4, h5, h6):hover > .fp-fold-toggle,
+.fp-fold-toggle.is-folded {
+  opacity: 1;
+}
+.fp-fold-toggle:hover {
+  color: var(--fp-accent);
+  background: color-mix(in srgb, var(--fp-accent) 12%, transparent);
+}
+/* Les étiquettes d'un bloc : dans la marge de droite, en petit, à l'écran seulement. */
+.fp-tagchip {
+  position: absolute;
+  inset-inline-start: calc(100% + 0.5rem);
+  top: 0.15em;
+  max-width: 9rem;
+  overflow: hidden;
+  padding: 0 0.4em;
+  border: 1px solid color-mix(in srgb, var(--fp-accent) 45%, transparent);
+  border-radius: 3px;
+  background: var(--fp-surface);
+  color: var(--fp-accent);
+  font: 500 10px/1.5 var(--fp-font, system-ui, sans-serif);
+  text-indent: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.fp-tagchip--box {
+  position: static;
+  max-width: 12rem;
+  margin-inline-start: auto;
+}
+.fp-tagchip[hidden],
+.fp-callout__fold[hidden],
+.fp-callout__reveal[hidden],
+.fp-callout__mask[hidden],
+.fp-statusbar__variant[hidden] {
+  display: none;
+}
+.fp-prose[contenteditable='false'] .fp-tagchip {
+  display: none;
+}
+/* Bloc repliable : la flèche dans le titre ; fermé, le titre seul. */
+.fp-callout__fold {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--cb);
+  cursor: pointer;
+}
+.fp-callout__fold:hover {
+  background: color-mix(in srgb, var(--cb) 15%, transparent);
+}
+.fp-callout[data-fold='closed'] > .fp-callout__body {
+  display: none;
+}
+.fp-callout[data-fold='closed'] > .fp-callout__head {
+  margin-bottom: 0.2em;
+}
+.fp-prose[contenteditable='false'] .fp-callout[data-fold] > .fp-callout__head,
+.fp-prose[contenteditable='false'] .fp-callout[data-fold] .fp-callout__title {
+  cursor: pointer;
+}
+/* Bloc à révéler : le contenu garde sa place, sous un cache ; un clic l'ouvre pour la séance. */
+.fp-callout[data-reveal] {
+  display: grid;
+}
+.fp-callout[data-reveal] > .fp-callout__body,
+.fp-callout[data-reveal] > .fp-callout__mask {
+  grid-row: 2;
+  grid-column: 1;
+}
+.fp-callout[data-reveal]:not(.fp-revealed) > .fp-callout__body {
+  visibility: hidden;
+}
+.fp-callout.fp-revealed > .fp-callout__mask {
+  display: none;
+}
+.fp-callout__mask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.8em;
+  margin-bottom: 0.3em;
+  border-radius: 3px;
+  background: repeating-linear-gradient(-45deg, transparent 0 7px, color-mix(in srgb, var(--cb) 12%, transparent) 7px 14px);
+  color: var(--cb);
+  font: 600 0.85em/1.3 var(--fp-font, system-ui, sans-serif);
+  cursor: pointer;
+  user-select: none;
+}
+.fp-callout__reveal {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0 0.65em;
+  border: 1px solid var(--cb);
+  border-radius: 999px;
+  background: none;
+  color: var(--cb);
+  font: 600 0.72em/1.6 var(--fp-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+.fp-tagchip--box:not([hidden]) + .fp-callout__reveal {
+  margin-inline-start: 0;
+}
+.fp-callout__reveal:hover,
+.fp-callout__reveal[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--cb) 14%, transparent);
+}
+/* Fenêtres : étiquettes, variantes. */
+.fp-tags {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.6rem 0;
+}
+.fp-tags__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+.fp-variants {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+.fp-variant {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--fp-border);
+  border-radius: 6px;
+}
+.fp-variant__head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.fp-variant__head .fp-input {
+  flex: 1;
+}
+.fp-variant__rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.4rem;
+}
+@media print {
+  .fp-fold-toggle,
+  .fp-tagchip,
+  .fp-callout__fold,
+  .fp-callout__reveal {
+    display: none !important;
+  }
+  /* Imprimé : la place de la réponse reste, en blanc. */
+  .fp-callout__mask {
+    background: none;
+    color: transparent;
+  }
+}

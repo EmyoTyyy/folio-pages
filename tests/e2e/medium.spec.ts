@@ -240,7 +240,8 @@ test.describe('numéros de ligne', () => {
       const n = [...document.querySelectorAll<HTMLElement>('.fp-line-number')].find((e) => e.textContent === '1')!.getBoundingClientRect()
       const h = document.querySelector('.fp-prose h1')!
       const r = document.createRange()
-      r.selectNodeContents(h)
+      // Le texte du titre (pas la flèche pour le replier, dans la marge).
+      r.selectNodeContents(document.createTreeWalker(h, NodeFilter.SHOW_TEXT).nextNode()!)
       const t = r.getBoundingClientRect()
       return { dy: Math.abs(n.bottom - t.bottom), gap: t.left - n.right }
     })

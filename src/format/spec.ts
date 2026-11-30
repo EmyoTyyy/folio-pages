@@ -12,6 +12,7 @@ import { CHART_LIMITS } from './chart'
 import { DIAGRAM_COLORS, DIAGRAM_KINDS, DIAGRAM_LIMITS } from './diagram'
 import { PICTURE_LAYOUTS, PICTURES_LIMITS, isPictureSrc } from './pictures'
 import { TREE_LIMITS } from './tree'
+import { TAG_KEY, TAG_LIMITS } from './display'
 import { CLIP_KINDS, SHAPE_ALIASES, SHAPE_ID, SHAPE_KINDS, SHAPE_LIMITS } from './shapes'
 import { CALLOUT_KINDS, CHART_KINDS, FORM_KINDS, INK_LIMITS, UNDERLINE_STYLES, UNICODE_RANGE, AUTHORITY_CATEGORIES, BOOKMARK_NAME, DOC_KEY, CITATION_STYLES, SOURCE_ID, SOURCE_TYPES, XREF_SHOWS, CODE_COLORS, COMMENT_ID, FIELD_NAMES, ID_PATTERN, KEY_PATTERN, NOTE_FORMATS, NOTE_RESTARTS, NUMBERINGS, PAGE_NUMBER_FORMATS, PAPER_SIZES, TABLE_STYLES, THEME_COLORS, MERGE_OPS, MERGE_TYPES, ADDRESS_FIELDS, LINE_DASHES, LINE_ENDS, SHAPE_WRAPS } from './types'
 
@@ -471,6 +472,20 @@ const paraFields = (): Record<string, Desc> => {
   }
 }
 
+/** Étiquettes d'un bloc (variantes, tri). */
+const tagsField = () =>
+  map(TAG_KEY, either([bool({ doc: 'true: a tag without a value.' }), num({ min: -1e12, max: 1e12 }), str({ max: TAG_LIMITS.value })]), {
+    max: TAG_LIMITS.perBlock,
+    doc: 'Tags on this block: { "answer": true, "priority": 2, "level": "beginner" }. A variant hides the blocks carrying some tags; Sort can order blocks by a tag value.',
+  })
+
+/** Mise en forme de paragraphe d'un style : sans étiquettes (elles vont sur les blocs). */
+const styleParaFields = (): Record<string, Desc> => {
+  const { tags, ...rest } = paraFields()
+  void tags
+  return rest
+}
+
 const baseParaFields = (): Record<string, Desc> => ({
   align: enumOf(['left', 'center', 'right', 'justify'], {
     aliases: { start: 'left', end: 'right', centre: 'center', centered: 'center', middle: 'center', justified: 'justify', both: 'justify' },
@@ -492,6 +507,7 @@ const baseParaFields = (): Record<string, Desc> => ({
   border: color('Draw a border around the paragraph, in this colour.'),
   dropCap: int({ min: 2, max: 10, doc: 'Drop cap: the first letter is enlarged over this many lines (2 to 10).' }),
   noLineNumbers: bool({ doc: 'Leave this paragraph out of the line numbers (its lines are not counted).' }),
+  tags: tagsField(),
   dir: enumOf(['ltr', 'rtl'], { doc: 'Writing direction: rtl for Arabic, Hebrew…; left out, it follows the text.', aliases: { 'right-to-left': 'rtl', 'left-to-right': 'ltr' } }),
   ink: arr(
     obj(
@@ -674,7 +690,7 @@ const block = tagged({
       { doc: 'A paragraph. Give text, md or content.' },
     ),
     heading: obj(
-      { level: int({ min: 1, max: 6, def: 1, doc: '1 is the top level.' }), ...textFields(), ...paraFields() },
+      { level: int({ min: 1, max: 6, def: 1, doc: '1 is the top level.' }), ...textFields(), ...paraFields(), folded: bool({ doc: 'Folded: what follows the heading (up to the next heading of the same or a higher level) is hidden until the reader clicks its arrow.' }) },
       { doc: 'A heading, level 1 to 6. Use real headings rather than bold text.' },
     ),
     list: obj(
@@ -707,6 +723,9 @@ const block = tagged({
         title: str({ max: 200, doc: 'Title shown at the top of the box; without it, the name of the kind ("Note", "Tip"…).' }),
         ...textFields(),
         blocks: blockList(),
+        fold: enumOf(['open', 'closed'], { doc: 'A collapsible box: a click on the title opens or closes it. "closed" shows only the title.', aliases: { collapsed: 'closed', expanded: 'open' } }),
+        reveal: bool({ doc: 'A reveal box (an answer, a hint): the content is hidden until the reader clicks it, each time the file is opened; printed blank.' }),
+        tags: tagsField(),
       },
       { doc: 'A callout box that sets a passage apart: a coloured bar, an icon and a title, then text/md/content for one paragraph, or blocks. No callout inside a callout.' },
     ),
@@ -1037,7 +1056,7 @@ const styleDesc = obj(
     caps: bool(),
     smallcaps: bool(),
     letterSpacing: num({ min: -20, max: 100, step: 0.1 }),
-    ...paraFields(),
+    ...styleParaFields(),
   },
   { doc: 'A named style. Built-in styles (normal, title, subtitle, heading1 … heading6, quote, code, caption) may be changed field by field.' },
 )
@@ -1197,6 +1216,17 @@ const documentDesc = obj(
     comments: arr(commentThread, { max: 5_000, doc: 'Comment threads. A run says which comments are about it: { "text": "…", "comments": ["c1"] }.' }),
     trackChanges: bool({ def: false, doc: 'Track changes: additions and deletions are marked until accepted or rejected.' }),
     formsOnly: bool({ doc: 'A protected form: only the form fields can be filled in.' }),
+    variants: arr(
+      obj(
+        {
+          name: str({ max: 60, doc: 'Name shown in the Variant menu, for example "Student" or "Teacher".' }),
+          hide: arr(str({ max: 130, doc: 'A tag name ("answer") or name=value ("level=3").' }), { max: TAG_LIMITS.rules, doc: 'Blocks carrying one of these tags are hidden in this variant.' }),
+        },
+        { required: ['name'] },
+      ),
+      { max: TAG_LIMITS.variants, doc: 'Variants of the document, picked in one click (View → Variant): each hides the blocks with some tags. Printing and exports follow the chosen one.' },
+    ),
+    variant: str({ max: 60, doc: 'The chosen variant (its name); left out: everything is shown.' }),
     goal: obj(
       {
         words: int({ min: 1, max: 10_000_000, doc: 'Target number of words.' }),
