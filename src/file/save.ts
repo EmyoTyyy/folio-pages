@@ -23,6 +23,24 @@ export interface FsHandle {
   createWritable(): Promise<Writable>
   queryPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>
   requestPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>
+  move?(name: string): Promise<void>
+}
+
+/**
+ * Certains sélecteurs (Chrome sous Linux) ajoutent l'extension à un nom qui
+ * l'a déjà : on propose « Cours.html », le fichier s'appelle « Cours.html.html ».
+ * Si c'est bien notre nom plus une extension en double, on rend au fichier le
+ * nom proposé (sans effet si le navigateur ne sait pas renommer).
+ */
+export async function undoubleExtension(handle: FsHandle, suggested: string): Promise<void> {
+  const ext = /\.[a-z0-9]{1,8}$/i.exec(suggested)?.[0]
+  if (!ext || typeof handle.move !== 'function') return
+  if (handle.name.toLowerCase() !== (suggested + ext).toLowerCase()) return
+  try {
+    await handle.move(suggested)
+  } catch {
+    /* on garde le nom donné par le navigateur */
+  }
 }
 
 type Picker = (o: {
@@ -166,6 +184,10 @@ export class Saver {
           throw e
         }
         await this.write(handle, html)
+        if (handle.name !== suggested) {
+          await undoubleExtension(handle, suggested)
+          this.stamp = await readStamp(handle)
+        }
         this.handle = handle
         void this.persist(handle)
         return { kind: 'saved', name: handle.name }

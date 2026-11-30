@@ -1,4 +1,12 @@
 {
+  "0.19.1": {
+    "fr": [
+      "Corrigé : sous Linux, le premier enregistrement (et l’enregistrement automatique) pouvait créer « Nom.html.html » au lieu de réécrire « Nom.html ». Le fichier reprend le nom proposé ; même chose pour les exports .docx."
+    ],
+    "en": [
+      "Fixed: on Linux, the first save (and AutoSave) could create “Name.html.html” instead of writing “Name.html”. The file now keeps the suggested name; same for .docx exports."
+    ]
+  },
   "0.19.0": {
     "fr": [
       "Objets : premier plan, arrière-plan et grouper depuis l’onglet de l’image ; Maj+clic sur une image l’ajoute aux formes choisies. Habillage → Position fixe sur la page : la forme ou l’image reste à sa place quand le texte bouge. Accueil → Sélectionner → Sélectionner les objets : un rectangle tiré sur la page les prend tous, même derrière le texte.",

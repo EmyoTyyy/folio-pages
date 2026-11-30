@@ -148,6 +148,26 @@ test.describe('enregistrement dans le fichier (Chrome, Edge)', () => {
     expect(docOfFile(fs.writes[1].text).blocks[1].content[0].text).toBe('Premier paragraphe. Un. Deux.')
   })
 
+  test('le sélecteur double l’extension (« .html.html », Chrome sous Linux) : le fichier reprend le nom proposé', async ({ page }, info) => {
+    const errs = watchErrors(page)
+    const f = makeFile(info, 'Cours Français.html', existing)
+    await openEditor(page, f.url)
+    await page.evaluate(() => ((window as any).__fs.doubleExt = true))
+    await caretToEnd(page)
+    await page.keyboard.type(' Un.')
+    await page.keyboard.press(`${mod}+s`)
+    await expect(status(page)).toHaveText('Enregistré dans « Cours Français.html »')
+    await page.keyboard.type(' Deux.')
+    await page.keyboard.press(`${mod}+s`)
+    await expect(status(page)).toHaveText('Enregistré dans « Cours Français.html »')
+    const fs = await fsState(page)
+    expect(fs.pickerCalls).toEqual([{ suggestedName: 'Cours Français.html' }])
+    expect(Object.keys(fs.files)).toEqual(['Cours Français.html'])
+    expect(docOfFile(fs.files['Cours Français.html'].text).blocks[1].content[0].text).toBe('Premier paragraphe. Un. Deux.')
+    await expect(page.locator('.fp-dialog')).toHaveCount(0)
+    errs.check()
+  })
+
   test('annuler le choix du fichier ne change rien', async ({ page }, info) => {
     const errs = watchErrors(page)
     const f = makeFile(info, 'annule.html', existing)

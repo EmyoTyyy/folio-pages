@@ -134,43 +134,56 @@ export async function installFakeFs(context: BrowserContext | Page): Promise<voi
       permission: 'granted' as PermissionState,
       requestAnswer: 'granted' as PermissionState,
       files: {} as Record<string, { text: string; lastModified: number }>,
+      // Comme Chrome sous Linux : le sélecteur ajoute l'extension à un nom qui l'a déjà.
+      doubleExt: false,
     }
     ;(window as any).__fs = fs
-    const handleFor = (name: string) => ({
-      kind: 'file',
-      name,
-      async getFile() {
-        const f = fs.files[name] ?? { text: '', lastModified: 0 }
-        return new File([f.text], name, { lastModified: f.lastModified })
-      },
-      async queryPermission() {
-        return fs.permission
-      },
-      async requestPermission() {
-        fs.permission = fs.requestAnswer
-        return fs.requestAnswer
-      },
-      async createWritable() {
-        if (fs.mode === 'deny-write') throw new DOMException('refusé', 'NotAllowedError')
-        let buf = ''
-        return {
-          async write(data: Blob) {
-            if (fs.mode === 'fail-write') throw new Error('disque plein')
-            buf += await data.text()
-          },
-          async close() {
-            const prev = fs.files[name]?.lastModified ?? 0
-            fs.files[name] = { text: buf, lastModified: Math.max(Date.now(), prev + 1) }
-            fs.writes.push({ name, text: buf })
-          },
-          async abort() {},
-        }
-      },
-    })
+    const handleFor = (first: string) => {
+      const h = {
+        kind: 'file',
+        name: first,
+        async move(to: string) {
+          if (fs.files[h.name]) fs.files[to] = fs.files[h.name]
+          delete fs.files[h.name]
+          h.name = to
+        },
+        async getFile() {
+          const name = h.name
+          const f = fs.files[name] ?? { text: '', lastModified: 0 }
+          return new File([f.text], name, { lastModified: f.lastModified })
+        },
+        async queryPermission() {
+          return fs.permission
+        },
+        async requestPermission() {
+          fs.permission = fs.requestAnswer
+          return fs.requestAnswer
+        },
+        async createWritable() {
+          if (fs.mode === 'deny-write') throw new DOMException('refusé', 'NotAllowedError')
+          const name = h.name
+          let buf = ''
+          return {
+            async write(data: Blob) {
+              if (fs.mode === 'fail-write') throw new Error('disque plein')
+              buf += await data.text()
+            },
+            async close() {
+              const prev = fs.files[name]?.lastModified ?? 0
+              fs.files[name] = { text: buf, lastModified: Math.max(Date.now(), prev + 1) }
+              fs.writes.push({ name, text: buf })
+            },
+            async abort() {},
+          }
+        },
+      }
+      return h
+    }
     ;(window as any).showSaveFilePicker = async (o: { suggestedName?: string }) => {
       fs.pickerCalls.push({ suggestedName: o?.suggestedName })
       if (fs.mode === 'abort') throw new DOMException('annulé', 'AbortError')
-      return handleFor(o?.suggestedName ?? 'document.html')
+      const name = o?.suggestedName ?? 'document.html'
+      return handleFor(fs.doubleExt ? name + (/\.[a-z0-9]+$/i.exec(name)?.[0] ?? '') : name)
     }
   })
 }

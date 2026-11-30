@@ -7,7 +7,7 @@ import type * as DocxModule from '../docx/index'
 import type { ImportLossCode, Loss } from '../docx/index'
 import { loadDocument, type LoadResult } from '../format/load'
 import { mathKit } from '../math/kit'
-import type { FsHandle } from './save'
+import { undoubleExtension, type FsHandle } from './save'
 
 type Mod = typeof DocxModule
 
@@ -173,6 +173,7 @@ export async function saveExport(bytes: Uint8Array, name: string, mime: string, 
       const w = await handle.createWritable()
       await w.write(blob)
       await w.close()
+      await undoubleExtension(handle, name)
       return { kind: 'saved', name: handle.name }
     } catch (e) {
       const n = e && typeof e === 'object' && 'name' in e ? (e as { name: string }).name : ''
