@@ -159,7 +159,6 @@ export const RIBBON_ICONS = {
   caption: svg('<rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M6 18.5h12"/>'),
   resetSize: svg('<rect x="5" y="5" width="14" height="14" rx="1.5"/><path d="M9 9h6v6"/>'),
   fullWidth: svg('<path d="M3.5 6v12M20.5 6v12"/><rect x="6.5" y="8" width="11" height="8" rx="1"/>'),
-  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6"/>'),
   help: svg('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 17h.01"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   /** Volet Documents : une fenêtre et sa colonne de gauche. */
@@ -284,7 +283,6 @@ export const RIBBON_ICONS = {
   authorities: svg('<path d="M12 3.5v16M6 19.5h12M7 7.5h10"/><path d="M7 7.5 4.5 13h5zM17 7.5 14.5 13h5z"/>'),
   dictate: svg('<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>'),
   researchSearch: svg('<circle cx="10" cy="10" r="5.5"/><path d="m14.2 14.2 5.3 5.3"/><path d="M7.8 10h4.4M10 7.8v4.4"/>'),
-  onlinePicture: svg('<rect x="3.5" y="5" width="13" height="11" rx="1.6"/><path d="m4 14 3.4-3 2.4 2 2.4-2.6 3.3 3.1"/><circle cx="17.5" cy="17" r="3.2"/><path d="M14.3 17h6.4M17.5 13.8c1 1 1 5.4 0 6.4M17.5 13.8c-1 1-1 5.4 0 6.4"/>'),
   aiChat: svg('<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4 3.5V16H6.5a2 2 0 0 1-2-2z"/><path d="m12 7.3.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>'),
   aiPaste: svg('<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3.8A.8.8 0 0 1 9.8 3h4.4a.8.8 0 0 1 .8.8V5"/><path d="m12 10 .8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>'),
   thesaurus: svg('<path d="M5 4.5h7.5a3 3 0 0 1 3 3V20a2.5 2.5 0 0 0-2.5-2.5H5z"/><path d="M8 8.5h4.5M8 12h4.5"/><path d="M17 8.5h2.5M17 12.5h2.5"/>'),

@@ -23,6 +23,9 @@ async function plainBrowser(page: Page) {
 }
 
 async function openFile(page: Page, name: string, buffer: Buffer, mimeType = DOCX) {
+  // Le curseur dans le texte d'abord : Ctrl+O vient de l'éditeur, comme pour quelqu'un qui tape.
+  await editor(page).click()
+  await expect(editor(page)).toBeFocused()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(`${mod}+o`)])
   await chooser.setFiles({ name, mimeType, buffer })
 }

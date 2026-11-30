@@ -25,8 +25,6 @@ export function capturePristine(): void {
   pristine = document.cloneNode(true) as Document
 }
 
-export const hasPristine = () => pristine !== null
-
 /** Texte du bloc #folio-doc de la page ouverte : '' s'il est vide, null s'il n'existe pas. */
 export function readDocBlock(): string | null {
   const el = document.getElementById(DOC_BLOCK_ID)

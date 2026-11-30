@@ -4,6 +4,22 @@
 type Row = { fr: string; en: string }
 
 export const SHAPES_DICT = {
+  'select.objectsHint': {
+    fr: 'Sélection des objets : tirez un rectangle pour prendre les formes et les images qu’il contient (Ctrl+A : toutes). Échap pour revenir au texte.',
+    en: 'Select Objects: drag a rectangle to take the shapes and pictures inside it (Ctrl+A: all of them). Esc to go back to the text.',
+  },
+  'pic.cropToShape': { fr: 'Rogner selon une forme', en: 'Crop to Shape' },
+  'shape.fillPicture': { fr: 'Image…', en: 'Picture…' },
+  'shape.fillPictureNeed': { fr: 'Choisissez une forme fermée sans texte (rectangle, ellipse, étoile…).', en: 'Choose a closed shape without text (rectangle, ellipse, star…).' },
+  'rb.transparentColor': { fr: 'Couleur transparente', en: 'Transparent Color' },
+  'pfx.setTransparent': { fr: 'Définir une couleur transparente', en: 'Set Transparent Color' },
+  'pfx.noTransparent': { fr: 'Plus de couleur transparente', en: 'No Transparent Color' },
+  'pfx.pickHint': { fr: 'Cliquez sur la couleur à rendre transparente, dans l’image (Échap pour annuler).', en: 'Click the colour to make transparent, in the picture (Esc to cancel).' },
+  'pfx.pickFailed': { fr: 'Impossible de lire la couleur de cette image.', en: 'The colour of this picture cannot be read.' },
+  'pic.groupHint': {
+    fr: 'L’image est maintenant libre : Maj+clic sur les autres objets à grouper avec elle, puis Grouper.',
+    en: 'The picture is now free: Shift+click the other objects to group with it, then Group.',
+  },
   // --- catégories
   'shape.cat.recent': { fr: 'Formes récemment utilisées', en: 'Recently used shapes' },
   'shape.cat.lines': { fr: 'Traits', en: 'Lines' },
@@ -174,7 +190,6 @@ export const SHAPES_DICT = {
   'shape.draw': { fr: 'Cliquez ou faites glisser sur la page pour dessiner « {name} » (Maj : proportions gardées, Échap : annuler).', en: 'Click or drag on the page to draw “{name}” (Shift: keep proportions, Esc: cancel).' },
   'shape.drawTextBox': { fr: 'Dessiner une zone de texte', en: 'Draw text box' },
   'shape.textLabel': { fr: 'Texte de la forme', en: 'Shape text' },
-  'shape.notHere': { fr: 'Les formes vont dans le texte du document (pas dans un en-tête, une note ou une autre forme).', en: 'Shapes go in the document text (not in a header, a note or another shape).' },
   'shape.tb.simple': { fr: 'Zone de texte simple', en: 'Simple text box' },
   'shape.tb.sidebar': { fr: 'Encadré latéral', en: 'Sidebar' },
   'shape.tb.quote': { fr: 'Citation en exergue', en: 'Pull quote' },
@@ -218,7 +233,6 @@ export const SHAPES_DICT = {
   'shape.editText': { fr: 'Modifier le texte', en: 'Edit text' },
   'shape.height': { fr: 'Hauteur', en: 'Height' },
   'shape.width': { fr: 'Largeur', en: 'Width' },
-  'shape.lockRatio': { fr: 'Garder les proportions', en: 'Lock aspect ratio' },
   // --- habillage, position
   'shape.wrap.inline': { fr: 'Aligné sur le texte', en: 'In line with text' },
   'shape.wrap.square': { fr: 'Carré', en: 'Square' },
@@ -268,7 +282,6 @@ export const SHAPES_DICT = {
   'pane.hide': { fr: 'Masquer', en: 'Hide' },
   'pane.show': { fr: 'Afficher', en: 'Show' },
   'pane.rename': { fr: 'Renommer (double-clic)', en: 'Rename (double-click)' },
-  'pane.page': { fr: 'Page {n}', en: 'Page {n}' },
   'pane.close': { fr: 'Fermer le volet Sélection', en: 'Close the Selection pane' },
   'pane.order': { fr: 'Du premier plan à l’arrière-plan ; glissez pour changer l’ordre.', en: 'From front to back; drag to change the order.' },
 } satisfies Record<string, Row>

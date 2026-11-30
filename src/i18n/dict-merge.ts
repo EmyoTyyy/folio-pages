@@ -176,7 +176,6 @@ export const MERGE_DICT = {
   'mm.err.no-email': { fr: 'Destinataire {record} : pas d’adresse électronique.', en: 'Recipient {record}: no e-mail address.' },
   'mm.err.bad-email': { fr: 'Destinataire {record} : « {field} » n’est pas une adresse électronique.', en: 'Recipient {record}: “{field}” is not an e-mail address.' },
   'mm.err.unmapped': { fr: 'Le bloc d’adresse ou la salutation n’a pas de nom : Faire correspondre les champs.', en: 'The address block or greeting has no name: Match Fields.' },
-  'mm.range': { fr: 'Destinataires', en: 'Records' },
   'mm.range.all': { fr: 'Tous', en: 'All' },
   'mm.range.current': { fr: 'Celui de l’aperçu', en: 'The one in the preview' },
   'mm.merged': {
@@ -286,6 +285,5 @@ export const MERGE_DICT = {
     en: 'Each recipient gets their own message, personalized with their fields (“Dear «First name»”). First choose the recipient list, with a column of e-mail addresses.',
   },
   'mm.noEmails': { fr: 'Aucun message : choisissez la colonne des adresses.', en: 'No message: choose the column of addresses.' },
-  'mm.notInLabels': { fr: 'Disponible en mode étiquettes (Démarrer la fusion → Étiquettes).', en: 'Available in labels mode (Start Mail Merge → Labels).' },
   'mm.noField': { fr: 'Aucune colonne : sélectionnez d’abord une liste de destinataires.', en: 'No column: select a recipient list first.' },
 } satisfies Record<string, Row>

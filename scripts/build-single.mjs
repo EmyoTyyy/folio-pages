@@ -126,9 +126,15 @@ const bytes = Buffer.byteLength(html, 'utf8')
 if (bytes > MAX_BYTES) fail(`fichier trop gros : ${bytes} octets (limite ${MAX_BYTES})`)
 if (bytes > TARGET_BYTES) console.warn(`build-single : attention, ${bytes} octets (cible ${TARGET_BYTES})`)
 
-const out = join(root, 'dist/folio-pages.html')
+// FOLIO_OUT : un build de travail ailleurs (les tests en cours gardent dist/, le site ne bouge pas).
+const aside = process.env.FOLIO_OUT
+const out = aside ? join(root, aside) : join(root, 'dist/folio-pages.html')
 mkdirSync(dirname(out), { recursive: true })
 writeFileSync(out, html)
+if (aside) {
+  console.log(`${aside} : ${(bytes / 1024).toFixed(1)} Ko`)
+  process.exit(0)
+}
 mkdirSync(join(root, 'docs'), { recursive: true })
 copyFileSync(out, join(root, 'docs/folio-pages.html'))
 // Le site affiche le poids du fichier : il suit chaque build.

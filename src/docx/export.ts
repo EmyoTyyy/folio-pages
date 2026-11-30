@@ -596,7 +596,8 @@ class Exporter {
     for (const x of content) {
       if (!isRun(x) && x.type === 'shape') {
         flush()
-        if (ctx.note || ctx.hf) continue
+        // Dans une note : pas de forme. Dans un en-tête ou un pied de page : oui (logo, bandeau…).
+        if (ctx.note) continue
         // Une image libre : une vraie image ancrée de Word.
         if (x.shape === 'picture') {
           out.push(this.freePicture(x))
@@ -896,7 +897,7 @@ class Exporter {
       if (b.type === 'image') srcs.add(b.src)
     })
     // Les images libres aussi.
-    const free = freePictureBlocks(this.doc.blocks)
+    const free = freePictureBlocks(allBlocks(this.doc))
     for (const b of free) srcs.add(b.src)
     for (const src of srcs) this.pictures.set(src, await this.loadPicture(src))
     // Images retouchées : redessinées avec leurs retouches (une par réglage différent).
@@ -1014,7 +1015,7 @@ class Exporter {
         ...(d.rotate ? { rotation: d.rotate } : {}),
         ...(d.flip ? { flip: { horizontal: d.flip.includes('h'), vertical: d.flip.includes('v') } } : {}),
       },
-      altText: { name: (d.name ?? d.id).slice(0, 80), description: d.alt ?? '', title: pictureFxMark(fx, (c) => hexOf(this.hex(c))) },
+      altText: { name: (d.name ?? d.id).slice(0, 80), description: d.alt ?? '', title: pictureFxMark(fx, (c) => hexOf(this.hex(c)), d.clip) },
       ...(d.crop ? { crop: { left: d.crop.left, top: d.crop.top, right: d.crop.right, bottom: d.crop.bottom } } : {}),
       ...(d.line && d.line !== 'none' ? { outline: { type: 'solidFill', solidFillType: 'rgb', value: hexOf(this.hex(d.line)), width: Math.round((d.lineWidth ?? 1) * 12700) } } : {}),
       ...(d.wrap === 'inline'
@@ -1022,7 +1023,8 @@ class Exporter {
         : {
             floating: {
               horizontalPosition: { relative: 'column', offset: emu(d.x) },
-              verticalPosition: { relative: 'paragraph', offset: emu(d.y) },
+              // Position fixe : depuis le haut de la page.
+              verticalPosition: { relative: d.fixed ? 'page' : 'paragraph', offset: emu(d.y) },
               // 0 : aucun (derrière, devant) ; 1 : carré ; 3 : haut et bas.
               wrap: { type: over ? 0 : d.wrap === 'topBottom' ? 3 : 1, side: 'bothSides' },
               behindDocument: d.wrap === 'behind',
@@ -1065,7 +1067,7 @@ class Exporter {
         ...(b.flip ? { flip: { horizontal: b.flip.includes('h'), vertical: b.flip.includes('v') } } : {}),
       },
       // Ombre, halo, reflet : une marque dans le titre, remplacée après coup par les effets de Word (withPictureEffects).
-      altText: { name: b.alt.slice(0, 80) || 'image', description: b.alt, title: pictureFxMark(b.adjust, (c) => hexOf(this.hex(c))) },
+      altText: { name: b.alt.slice(0, 80) || 'image', description: b.alt, title: pictureFxMark(b.adjust, (c) => hexOf(this.hex(c)), undefined, b.wrapPoints) },
       ...(b.crop ? { crop: { left: crop.left, top: crop.top, right: crop.right, bottom: crop.bottom } } : {}),
       ...(b.border ? { outline: { type: 'solidFill', solidFillType: 'rgb', value: hexOf(this.hex(b.border)), width: 9525 } } : {}),
       ...(side || over
@@ -1687,9 +1689,11 @@ class Exporter {
 }
 
 /** Marque des effets d'une image (ombre S, halo G + couleur, reflet R + pourcentage), ou '' sans effet. */
-export function pictureFxMark(a: import('../format/types').PictureAdjust | null | undefined, hex: (c: string) => string): string {
-  if (!a || !(a.shadow || a.glow || a.reflection)) return ''
-  return `FolioFx${a.shadow ? 'S' : ''}${a.glow ? `G${hex(a.glow)}` : ''}${a.reflection ? `R${a.reflection}` : ''}`
+export function pictureFxMark(a: import('../format/types').PictureAdjust | null | undefined, hex: (c: string) => string, clip?: string, wrap?: [number, number][]): string {
+  if (!clip && !wrap?.length && (!a || !(a.shadow || a.glow || a.reflection))) return ''
+  // Points d'habillage : en 21600e de la taille de l'image (l'unité de wp:wrapPolygon).
+  const w = wrap?.length ? `W${wrap.map(([x, y]) => `${Math.round(x * 21600)}.${Math.round(y * 21600)}`).join('_')}` : ''
+  return `FolioFx${a?.shadow ? 'S' : ''}${a?.glow ? `G${hex(a.glow)}` : ''}${a?.reflection ? `R${a.reflection}` : ''}${clip ? `C${clip}` : ''}${w}`
 }
 
 /**
@@ -1705,9 +1709,18 @@ export function withPictureEffects(bytes: Uint8Array): Uint8Array {
     let xml = strFromU8(files[name])
     if (!xml.includes('title="FolioFx')) continue
     xml = xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (drawing) => {
-      const m = /title="FolioFx(S?)(?:G([0-9A-Fa-f]{6}))?(?:R(\d{1,3}))?"/.exec(drawing)
+      const m = /title="FolioFx(S?)(?:G([0-9A-Fa-f]{6}))?(?:R(\d{1,3}))?(?:C([A-Za-z0-9]{1,40}))?(?:W(-?[0-9]+\.-?[0-9]+(?:_-?[0-9]+\.-?[0-9]+)*))?"/.exec(drawing)
       if (!m) return drawing
-      const [, shadow, glow, reflection] = m
+      const [, shadow, glow, reflection, clip, wrap] = m
+      // Rognée selon une forme : la géométrie de l'image est cette forme prédéfinie.
+      if (clip) drawing = drawing.replace(/<a:prstGeom prst="rect">/, `<a:prstGeom prst="${clip}">`)
+      // Points d'habillage modifiés : le polygone que suit le texte (fermé sur son premier point).
+      if (wrap) {
+        const pts = wrap.split('_').map((p) => p.split('.'))
+        const poly = `<wp:wrapPolygon edited="1"><wp:start x="${pts[0][0]}" y="${pts[0][1]}"/>${[...pts.slice(1), pts[0]].map(([x, y]) => `<wp:lineTo x="${x}" y="${y}"/>`).join('')}</wp:wrapPolygon>`
+        drawing = drawing.replace(/<wp:wrapPolygon[\s\S]*?<\/wp:wrapPolygon>/, () => poly)
+      }
+      if (!shadow && !glow && !reflection) return drawing.replace(m[0], 'title=""')
       // Ordre imposé par le schéma : glow, outerShdw, reflection.
       const fx =
         (glow ? `<a:glow rad="63500"><a:srgbClr val="${glow.toUpperCase()}"><a:alpha val="60000"/></a:srgbClr></a:glow>` : '') +

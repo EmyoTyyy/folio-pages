@@ -223,5 +223,3 @@ export function openFindBar(app: FolioApp, host: HTMLElement, replace: boolean, 
   }
   bar.open(replace, highlighted)
 }
-
-export const findBarOpen = () => !!bar

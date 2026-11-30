@@ -3,6 +3,7 @@
 // notes (en bas des pages, à la fin ; en vue web, à la suite du texte),
 // réglages d'impression, passage vue page ⇄ vue web.
 
+import { placeFixedShapes } from '../editor/shapes'
 import { AUTO_DISTANCE, drawLineNumbers, lineLabels, measureLines } from './linenumbers'
 import type { LineNumbers } from '../format/types'
 import { findState, markNoteHits } from '../editor/find'
@@ -15,7 +16,7 @@ import { NodeSelection, Selection, TextSelection } from 'prosemirror-state'
 import type { Node as PMNode } from 'prosemirror-model'
 import type { FieldContext } from '../format/fields'
 import { loadNoteBlocks } from '../format/load'
-import type { Block, HeaderSet, NoteSettings, PageNumberFormat, PageSetup, StyleDef, Watermark } from '../format/types'
+import type { Block, HeaderSet, NoteSettings, PageNumberFormat, PageSetup, StyleDef, Theme, Watermark } from '../format/types'
 import { t } from '../i18n/i18n'
 import { settings, updateSettings } from '../settings'
 import { h } from '../ui/dom'
@@ -106,12 +107,16 @@ export class PageView {
   private readonly endList: HTMLElement
   private editor: HeaderFooterEditor | null = null
   private lastSignature = ''
+  /** Positions des appels de note au dernier dessin des feuilles. */
+  private lastNotePos: number[] = []
   private fieldsSignature = ''
   private notesSignature = ''
   private drawnCount = 0
   private noteHeights = new Map<string, number>()
   private noteHeightsKey = ''
   private endListTimer: ReturnType<typeof setTimeout> | null = null
+  /** Dernières dimensions écrites (variables CSS et règle @page). */
+  private geometryKey = ''
   private layoutListeners = new Set<() => void>()
   /** Augmente à chaque découpage en pages (les copies des pages côte à côte se refont). */
   drawVersion = 0
@@ -331,6 +336,17 @@ export class PageView {
 
   /** Sections du document : la première vient de la mise en page, les suivantes des sauts de section. */
   sections(): Section[] {
+    // Appelé souvent (chaque numéro de page de la table des matières) : une fois par état du document.
+    const doc = this.app.state.doc
+    if (this.sectionsOf?.doc === doc) return this.sectionsOf.list
+    const list = this.readSections()
+    this.sectionsOf = { doc, list }
+    return list
+  }
+
+  private sectionsOf: { doc: PMNode; list: Section[] } | null = null
+
+  private readSections(): Section[] {
     const a = this.app.state.doc.attrs
     const p = this.setup()
     const out: Section[] = [
@@ -415,26 +431,36 @@ export class PageView {
     const g = geometry(p)
     const paged = this.mode === 'page' || this.page.classList.contains('is-paged')
     const lay = paged ? this.layout() : null
-    const root = document.documentElement.style
-    root.setProperty('--pg-w', `${lay ? lay.width : g.width}px`)
-    root.setProperty('--pg-h', `${g.height}px`)
-    root.setProperty('--pg-top', `${g.top}px`)
-    root.setProperty('--pg-right', `${lay ? lay.width - lay.textRight : g.right}px`)
-    root.setProperty('--pg-bottom', `${g.bottom}px`)
-    root.setProperty('--pg-left', `${lay ? lay.textLeft : g.left}px`)
-    root.setProperty('--fp-gap', `${GAP}px`)
+    const vars: [string, string][] = [
+      ['--pg-w', `${lay ? lay.width : g.width}px`],
+      ['--pg-h', `${g.height}px`],
+      ['--pg-top', `${g.top}px`],
+      ['--pg-right', `${lay ? lay.width - lay.textRight : g.right}px`],
+      ['--pg-bottom', `${g.bottom}px`],
+      ['--pg-left', `${lay ? lay.textLeft : g.left}px`],
+      ['--fp-gap', `${GAP}px`],
+    ]
     const [w, hgt] = p.orientation === 'landscape' ? [p.height, p.width] : [p.width, p.height]
     const m = p.margins
-    if (!paged) this.printStyle.textContent = `@page{size:${w}mm ${hgt}mm;margin:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm}`
-    else if (!lay?.mixed) this.printStyle.textContent = `@page{size:${w}mm ${hgt}mm;margin:0}`
+    let print: string
+    if (!paged) print = `@page{size:${w}mm ${hgt}mm;margin:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm}`
+    else if (!lay?.mixed) print = `@page{size:${w}mm ${hgt}mm;margin:0}`
     else {
       // Formats mélangés : une règle par section ; l'impression découpe les feuilles une à une (printPages).
       const sizes = this.sections().map((sec, i) => {
         const [sw, sh] = sec.page.orientation === 'landscape' ? [sec.page.height, sec.page.width] : [sec.page.width, sec.page.height]
         return `@page fp-sec-${i}{size:${sw}mm ${sh}mm;margin:0}`
       })
-      this.printStyle.textContent = `@page{size:${w}mm ${hgt}mm;margin:0}${sizes.join('')}`
+      print = `@page{size:${w}mm ${hgt}mm;margin:0}${sizes.join('')}`
     }
+    // Appelé à chaque frappe : ne rien écrire si rien n'a changé. Réécrire la feuille
+    // d'impression (même identique) fait recalculer le style de tout le document.
+    const key = JSON.stringify([vars, print])
+    if (key === this.geometryKey) return
+    this.geometryKey = key
+    const root = document.documentElement.style
+    for (const [k, v] of vars) root.setProperty(k, v)
+    if (this.printStyle.textContent !== print) this.printStyle.textContent = print
   }
 
   /** Appelé après chaque découpage en pages. */
@@ -462,12 +488,25 @@ export class PageView {
     const specs = this.specs(pages)
     // Numéros des notes avec la coupure qui vient d'être calculée (« recommencer à chaque page »).
     const labels = notes.refs.length ? noteLabels(notes.refs, a.notes as NoteSettings, (pos) => this.paginator.pageIndexAt(pos)) : []
-    const noteSig = [notes.refs.map((r, i) => [r.pos, labels[i], r.node.attrs.blocks]), notes.foot, notes.end]
+    // Sans les positions dans le texte : elles bougent à chaque lettre tapée, les feuilles non.
+    // (Redessiner 300 feuilles à chaque pause de la frappe se sentait.)
+    const noteSig = [notes.refs.map((r, i) => [labels[i], r.node.attrs.blocks]), notes.foot, notes.end]
     const math = mathContextOf(this.app.state)
     const repeats = this.paginator.repeats.map((r) => [r.page, r.table, this.app.state.doc.nodeAt(r.table)?.firstChild?.toJSON()])
-    const signature = JSON.stringify([a.watermark, pages, specs, a.page, this.layout().geoms, repeats, Object.keys(a.hfAssets), a.title, a.author, a.subject, a.organization, a.styles, a.theme, noteSig, a.math, [...(math.labels ?? [])]])
+    const signature = JSON.stringify([a.watermark, pages.map((p) => [p.section, p.number]), specs, a.page, this.layout().geoms, repeats, Object.keys(a.hfAssets), a.title, a.author, a.subject, a.organization, a.styles, a.theme, noteSig, a.math, [...(math.labels ?? [])], a.sources, a.citationStyle])
+    const notePos = notes.refs.map((r) => r.pos)
+    if (signature === this.lastSignature && !this.editor && notePos.join() !== this.lastNotePos.join()) {
+      // Mêmes feuilles : les notes gardent leur rendu, seule leur position dans le texte suit.
+      const old = new Map(this.lastNotePos.map((pos, i) => [String(pos), notePos[i]]))
+      for (const el of Array.from(this.overlay.querySelectorAll<HTMLElement>('.fp-note[data-pos]'))) {
+        const pos = old.get(el.dataset.pos ?? '')
+        if (pos !== undefined) el.dataset.pos = String(pos)
+      }
+      this.lastNotePos = notePos
+    }
     if (signature !== this.lastSignature && !this.editor) {
       this.lastSignature = signature
+      this.lastNotePos = notePos
       drawSheets(this.sheets, this.overlay, {
         pages,
         specs,
@@ -479,10 +518,13 @@ export class PageView {
         fields: this.app.fieldContext(),
         math,
         notes: { layout: notes, render: (i, ctx) => this.noteElement(notes.refs[i], labels[i], ctx) },
+        theme: a.theme as Theme,
       })
       this.drawRepeatedHeaders(pages)
     }
     this.scheduleLineNumbers(pages)
+    // Les formes à position fixe suivent la page de leur paragraphe.
+    placeFixedShapes()
     // Les numéros d'appel suivent les pages quand la numérotation recommence à chaque page.
     if ((a.notes as NoteSettings).foot.restart === 'page') {
       const sig = labels.join(',')
@@ -782,6 +824,8 @@ export class PageView {
       },
     }
     this.page.classList.add('is-hf-editing')
+    // Les formes dessinées de cette zone : l'éditeur montre les siennes.
+    for (const el of Array.from(this.page.querySelectorAll<HTMLElement>(`[data-hf-shape="${kind}:${index}"]`))) el.hidden = true
     this.editor = new HeaderFooterEditor(this.app, kind, which, io, zone, () => {
       this.editor = null
       this.page.classList.remove('is-hf-editing')

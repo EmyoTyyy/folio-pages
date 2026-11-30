@@ -3,13 +3,15 @@
 // (ombre, halo, bords adoucis, reflet). Chaque choix montre un aperçu de l'image.
 
 import type { FolioApp } from '../app'
-import { selectedShapes, updateShapes } from '../editor/shapes'
+import { selectedShapes, shapeView, updateShapes } from '../editor/shapes'
+import { pixelColor } from '../editor/transparent'
 import { figureAt, setFigureAttrs } from '../editor/tables'
 import { parseColor } from '../format/color'
 import { adjustCss, cleanAdjust, cssText, REFLECTION_MASK } from '../format/picture'
 import type { PictureAdjust } from '../format/types'
 import type { Key } from '../i18n/dict'
 import { t } from '../i18n/i18n'
+import { toast } from './dialog'
 import { h } from './dom'
 import { RIBBON_ICONS as I } from './icons'
 import { colorPalette } from './palette'
@@ -27,13 +29,15 @@ interface PictureTarget {
 export function pictureTarget(app: FolioApp): PictureTarget | null {
   const f = figureAt(app.state)
   if (f) return { src: (f.node.attrs.src as string) ?? '', adjust: (f.node.attrs.adjust as PictureAdjust | null) ?? null, set: (a) => app.run(setFigureAttrs({ adjust: a })) }
-  const pics = selectedShapes(app.view.state).filter((r) => r.data.shape === 'picture')
+  // Les images libres : celles de l'en-tête ou du pied de page ouvert, sinon du document.
+  const view = P.getPageView()?.editing?.view ?? app.view
+  const pics = selectedShapes(view.state).filter((r) => r.data.shape === 'picture')
   if (!pics.length) return null
   return {
     src: pics[0].data.src ?? '',
     adjust: pics[0].data.adjust ?? null,
     set: (a) =>
-      updateShapes(app.view, pics, (d) => {
+      updateShapes(view, pics, (d) => {
         const out = { ...d }
         if (a) out.adjust = a
         else delete out.adjust
@@ -120,7 +124,18 @@ export function pictureColor(app: FolioApp): Ctl {
       const re = ([undefined, 'grayscale', 'sepia', 'washout', 'blackwhite'] as const).map((r) =>
         preview(app, { ...cur, recolor: r }, t(`pfx.recolor.${r ?? 'none'}` as Key), { 'data-recolor': r ?? 'none' }, () => adjust(app, { recolor: r }), cur.recolor === r),
       )
-      return h('div', { class: 'fp-pop__list' }, heading(t('pfx.saturationTitle')), grid(7, ...sat), heading(t('pfx.recolorTitle')), grid(5, ...re))
+      // Couleur transparente : on clique sur la couleur, dans l'image (un fond blanc uni disparaît).
+      const keyed = cur.transparent
+      const key = [
+        h('hr', { class: 'fp-pop__sep' }),
+        popItem(
+          h('span', { class: 'fp-pop__icon-row' }, h('span', { class: 'fp-pfx__swatch', style: `background:${keyed ?? 'transparent'}` }), t('pfx.setTransparent')),
+          () => pickTransparent(app),
+          { 'data-transparent': 'pick' },
+        ),
+        ...(keyed ? [popItem(t('pfx.noTransparent'), () => adjust(app, { transparent: undefined }), { 'data-transparent': 'none' })] : []),
+      ]
+      return h('div', { class: 'fp-pop__list' }, heading(t('pfx.saturationTitle')), grid(7, ...sat), heading(t('pfx.recolorTitle')), grid(5, ...re), ...key)
     },
   })
 }
@@ -184,5 +199,81 @@ export function pictureEffects(app: FolioApp): Ctl {
         popItem(t('pfx.clearEffects'), () => adjust(app, { shadow: undefined, glow: undefined, softEdges: undefined, reflection: undefined }), { 'data-pfx': 'clear' }),
       )
     },
+  })
+}
+
+/** L'élément affiché de l'image à retoucher (l'image du texte, ou les images libres choisies). */
+function targetElements(app: FolioApp): HTMLElement[] {
+  const f = figureAt(app.state)
+  if (f) {
+    const el = app.view.nodeDOM(f.pos) as HTMLElement | null
+    return el ? [el] : []
+  }
+  return selectedShapes((P.getPageView()?.editing?.view ?? app.view).state)
+    .filter((r) => r.data.shape === 'picture')
+    .map((r) => shapeView(r.data.id)?.box)
+    .filter((b): b is HTMLElement => !!b)
+}
+
+let picking: (() => void) | null = null
+
+/**
+ * Définir une couleur transparente : le pointeur devient une pipette ; un clic sur
+ * l'image choisit la couleur sous lui. Échap, ou un clic ailleurs, annule.
+ */
+export function pickTransparent(app: FolioApp): void {
+  picking?.()
+  const target = pictureTarget(app)
+  if (!target || app.reading) return
+  const original = target.src
+  const els = targetElements(app)
+  document.body.classList.add('fp-picking-color')
+  const hint = toast(t('pfx.pickHint'), { kind: 'info', timeout: 0 })
+  const stop = () => {
+    picking = null
+    hint()
+    document.body.classList.remove('fp-picking-color')
+    window.removeEventListener('pointerdown', down, true)
+    window.removeEventListener('keydown', key, true)
+  }
+  const down = (e: PointerEvent) => {
+    // L'image sous le pointeur (même sous une poignée de la sélection).
+    const direct = (e.target as HTMLElement | null)?.closest?.('img') as HTMLImageElement | null
+    const img =
+      direct && els.some((el) => el.contains(direct))
+        ? direct
+        : (els
+            .map((el) => el.querySelector('img'))
+            .find((i): i is HTMLImageElement => {
+              const r = i?.getBoundingClientRect()
+              return !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+            }) ?? null)
+    if (!img || e.button !== 0) {
+      stop()
+      return
+    }
+    // Le clic choisit la couleur ; il ne sélectionne ni ne déplace rien.
+    e.preventDefault()
+    e.stopPropagation()
+    stop()
+    const r = img.getBoundingClientRect()
+    const [x, y] = img === direct ? [e.offsetX, e.offsetY] : [((e.clientX - r.left) / (r.width || 1)) * img.offsetWidth, ((e.clientY - r.top) / (r.height || 1)) * img.offsetHeight]
+    void pixelColor(original, img, x, y).then((hex) => {
+      if (hex) adjust(app, { transparent: hex })
+      else toast(t('pfx.pickFailed'), { kind: 'error' })
+    })
+  }
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    stop()
+  }
+  picking = stop
+  // Après le clic qui a choisi la commande dans le menu.
+  setTimeout(() => {
+    if (picking !== stop) return
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key, true)
   })
 }

@@ -5,7 +5,7 @@
 // SVG dont le texte de remplacement porte les données (relu à l'import).
 
 import type { ChartLook } from './chart'
-import type { Block, BlockOf, DiagramBlock, DiagramItem, FolioDoc } from './types'
+import type { BlockOf, DiagramBlock, DiagramItem } from './types'
 
 export const DIAGRAM_KINDS = ['list', 'process', 'cycle', 'hierarchy', 'pyramid', 'radial'] as const
 export type DiagramKind = (typeof DIAGRAM_KINDS)[number]
@@ -338,27 +338,6 @@ export function diagramImage(d: DiagramBlock, look: ChartLook, src?: string, max
   const w = Math.min(maxWidth, width * 0.75)
   const block = { type: 'image', src: src ?? uri, alt: DIAGRAM_ALT + JSON.stringify(data), caption: [], width: w, height: Math.round((w * height) / width * 10) / 10, align: 'center', wrap: 'none' } as BlockOf<'image'>
   return { block, data: uri }
-}
-
-/** Le document, ses diagrammes changés en images (pour .docx et .odt). */
-export function diagramsAsImages(doc: FolioDoc, look: ChartLook): FolioDoc {
-  const assets = { ...doc.assets }
-  let n = 0
-  const conv = (blocks: Block[]): Block[] =>
-    blocks.map((b): Block => {
-      if (b.type === 'diagram') {
-        let id = `diagram-${++n}`
-        while (id in assets) id = `diagram-${++n}`
-        const { block, data } = diagramImage(b, look, `asset:${id}`)
-        assets[id] = data
-        return block
-      }
-      if (b.type === 'quote' || b.type === 'callout' || b.type === 'columns') return { ...b, blocks: conv(b.blocks) } as Block
-      if (b.type === 'table') return { ...b, rows: b.rows.map((r) => r.map((c) => ({ ...c, blocks: conv(c.blocks) }))) }
-      return b
-    })
-  const blocks = conv(doc.blocks)
-  return n ? { ...doc, blocks, assets } : doc
 }
 
 /** Les données d'un diagramme lues dans un texte de remplacement « folio-diagram:… », ou null. */

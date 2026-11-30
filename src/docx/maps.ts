@@ -133,17 +133,6 @@ export function highlightOfFill(hex: string): string {
   for (const k of Object.keys(HIGHLIGHT_VALUES)) if (HIGHLIGHT_VALUES[k] === hex) return k
   return hex
 }
-
-/** Couleurs du thème : nom Folio Pages ⇄ nom dans un thème de traitement de texte. */
-export const THEME_COLOR_TO_WORD: Record<string, string> = {
-  text: 'text1',
-  accent1: 'accent1',
-  accent2: 'accent2',
-  accent3: 'accent3',
-  accent4: 'accent4',
-  accent5: 'accent5',
-  accent6: 'accent6',
-}
 export const THEME_COLOR_FROM_WORD: Record<string, string> = {
   text1: 'text',
   dark1: 'text',

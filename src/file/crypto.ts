@@ -71,8 +71,6 @@ export function parseEnvelope(input: unknown): Envelope | null {
   return { format: ENC_FORMAT, v: 1, ...(id ? { id } : {}), it: e.it as number | undefined, salt: e.salt as string, iv: e.iv as string, data: e.data as string }
 }
 
-export const isEnvelopeText = (text: string): boolean => parseEnvelope(text) !== null
-
 // Clés dérivées gardées pour la session : une dérivation (≈ 0,5 s) par sel, pas par écriture.
 const keys = new Map<string, Promise<CryptoKey>>()
 

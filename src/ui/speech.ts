@@ -12,8 +12,6 @@ export function localVoice(langCode: string): SpeechSynthesisVoice | null {
   const base = langCode.slice(0, 2).toLowerCase()
   return voices.find((v) => v.lang.toLowerCase().startsWith(base)) ?? null
 }
-
-export const canReadAloud = (app: FolioApp): boolean => !!localVoice(langOf(app))
 export const isSpeaking = (): boolean => typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking
 
 export function stopReading(): void {

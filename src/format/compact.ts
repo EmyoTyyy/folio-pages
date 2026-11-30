@@ -58,6 +58,7 @@ function shape(r: ShapeInline): Json {
   if (r.flip) out.flip = r.flip
   if (r.wrap && r.wrap !== d.wrap) out.wrap = r.wrap
   if (r.z !== undefined) out.z = r.z
+  if (r.fixed) out.fixed = true
   if (r.fill !== undefined && r.fill !== d.fill) out.fill = r.fill
   if (r.line !== undefined && r.line !== d.line) out.line = r.line
   if (r.lineWidth !== undefined && r.lineWidth !== d.lineWidth) out.lineWidth = r.lineWidth
@@ -72,6 +73,7 @@ function shape(r: ShapeInline): Json {
   if (r.src) out.src = r.src
   if (r.crop) out.crop = r.crop
   if (r.adjust) out.adjust = r.adjust
+  if (r.clip) out.clip = r.clip
   return out
 }
 
@@ -267,6 +269,7 @@ function block(b: Block): Json {
       if (b.flip) out.flip = b.flip
       if (b.border) out.border = b.border
       if (b.adjust) out.adjust = { ...b.adjust }
+      if (b.wrapPoints) out.wrapPoints = b.wrapPoints.map((p) => [p[0], p[1]])
       return out
     }
   }

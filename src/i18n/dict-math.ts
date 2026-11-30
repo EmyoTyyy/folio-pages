@@ -43,8 +43,6 @@ export const MATH_DICT = {
   },
   'math.noneFound': { fr: 'Aucune formule $…$ ni \\(…\\) dans ce texte.', en: 'No $…$ or \\(…\\) formula in this text.' },
   'math.notHere': { fr: 'Une équation ne peut pas aller ici.', en: 'An equation cannot go here.' },
-  'math.copyLatex': { fr: 'Copier le LaTeX', en: 'Copy LaTeX' },
-  'math.copyMathml': { fr: 'Copier le MathML', en: 'Copy MathML' },
   'ribbon.equation': { fr: 'Équation', en: 'Equation' },
   'ribbon.equationInline': { fr: 'Formule dans la ligne', en: 'Formula in line' },
   'ribbon.equationDisplay': { fr: 'Équation centrée', en: 'Centred equation' },

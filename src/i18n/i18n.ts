@@ -44,7 +44,6 @@ export function unregisterPack(code: string): void {
 }
 
 export const packList = (): LangPack[] => [...packs.values()]
-export const packOf = (code: string): LangPack | undefined => packs.get(code)
 
 /** Langues proposées : les deux intégrées, puis celles des paquets. */
 export function availableLanguages(): { code: string; name: string; pack: boolean }[] {
@@ -111,7 +110,9 @@ const pluralOf = (l: string, n: number) => {
 
 /** Texte traduit ; `{nom}` est remplacé par params.nom, et `n` choisit le pluriel. */
 export function t(key: Key, params: Params = {}, l: string = current): string {
-  const row = DICT[key] as Partial<Record<Lang, Entry>>
+  const row = DICT[key] as Partial<Record<Lang, Entry>> | undefined
+  // Une phrase absente (clé construite d'après un code inattendu) : la clé elle-même, jamais une panne.
+  if (!row) return key
   const entry = isLang(l) ? (row[l] ?? row.fr!) : (packs.get(l)?.strings[key] ?? row.en ?? row.fr!)
   const text = typeof entry === 'string' ? entry : entry[pluralOf(l, Number(params.n ?? 0))]
   return text.replace(/\{(\w+)\}/g, (m, name: string) => (name in params ? String(params[name]) : m))

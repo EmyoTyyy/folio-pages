@@ -1029,6 +1029,50 @@ pre.term .c {
   color: var(--body);
 }
 
+/* ------------------------------------------------------------ notes de version */
+
+.notes {
+  padding: 64px 0 80px;
+}
+.notes .wrap {
+  max-width: 760px;
+}
+.notes h1 {
+  font-size: clamp(2.2rem, 5vw, 3.2rem);
+  margin: 0 0 12px;
+}
+.notes__back a {
+  color: var(--dim);
+}
+.notes__lead {
+  color: var(--dim);
+  max-width: 62ch;
+  margin-bottom: 40px;
+}
+.notes__version {
+  padding: 28px 0;
+  border-top: 1px solid var(--line);
+}
+.notes__version h2 {
+  font-size: 1.45rem;
+  margin: 0 0 12px;
+}
+.notes__version ul {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 8px;
+}
+.notes__version details {
+  margin-top: 14px;
+  color: var(--dim);
+}
+.notes__version summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
 /* ------------------------------------------------------------ étroit ----- */
 
 @media (max-width: 1020px) {

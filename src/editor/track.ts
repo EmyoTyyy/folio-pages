@@ -467,6 +467,3 @@ export function setTracking(on: boolean): Command {
     return true
   }
 }
-
-/** Transaction à ne pas suivre (outil interne : remplacement du document…). */
-export const untracked = (tr: Transaction) => tr.setMeta(TRACK_SKIP, true)

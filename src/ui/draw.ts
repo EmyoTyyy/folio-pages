@@ -76,8 +76,6 @@ function savePrefs(): void {
   }
 }
 loadPrefs()
-
-export const drawTool = (): InkTool | null => state.tool
 const isPen = (x: InkTool | null): x is PenTool => x === 'pen' || x === 'pencil' || x === 'highlighter'
 
 /** Paragraphe (bloc de texte) sous un point de l'écran, ou le plus proche au-dessus. */
@@ -122,7 +120,11 @@ function blockFrame(app: FolioApp, pos: number): { left: number; top: number; k:
 }
 
 /** La gomme : par trait entier, ou partielle (seulement là où elle passe). */
+/** Un passage de gomme a-t-il déjà changé quelque chose (ses changements suivants s'y fondent) ? */
+let erased = false
+
 function eraseAt(app: FolioApp, x: number, y: number, first: boolean): void {
+  if (first) erased = false
   if (state.eraser === 'point') {
     const changes = new Map<number, (ink: InkStroke[]) => InkStroke[]>()
     for (const b of inkedBlocks(app.state)) {
@@ -132,8 +134,12 @@ function eraseAt(app: FolioApp, x: number, y: number, first: boolean): void {
       if (!b.ink.some((s) => distanceToStroke(s, px, py) <= ERASE_R + s.width / 2)) continue
       changes.set(b.pos, (ink) => ink.flatMap((s) => erasePoints(s, px, py, ERASE_R + s.width / 2) ?? [s]))
     }
-    // Un passage de gomme : une seule étape d'annulation.
-    if (changes.size) app.run(editInk(changes, !first), false)
+    // Un passage de gomme : une seule étape d'annulation, qui commence au premier trait touché
+    // (fondue sinon dans l'étape d'avant : le trait qu'on vient de tracer).
+    if (changes.size) {
+      app.run(editInk(changes, erased), false)
+      erased = true
+    }
     return
   }
   const hits = new Map<number, Set<number>>()

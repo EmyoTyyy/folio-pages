@@ -120,6 +120,9 @@ export function pictureHtml(sh: ShapeInline, uri: string, css: (c: string) => st
   const shadows = [...(filter.match(/drop-shadow\([^()]*(\([^()]*\)[^()]*)*\)/g) ?? []), ...(sh.shadow ? [SHADOW] : [])].join(' ')
   const frame: Record<string, string> = { position: 'absolute', inset: '0', overflow: 'hidden' }
   if (shadows) frame.filter = shadows
+  // Rognée selon une forme : son contour découpe l'image (le même chemin que son dessin),
+  // dans un cadre intérieur, pour que l'ombre suive la forme au lieu d'être coupée.
+  const clip = sh.clip ? `path(${evenOddOf(sh.clip)}'${shapeGeom(sh.clip, sh.width * PX, sh.height * PX).d}')` : ''
   for (const k of ['mask-image', '-webkit-mask-image', 'mask-composite', '-webkit-mask-composite']) if (a[k]) frame[k] = a[k]
   if (sh.flip) frame.transform = `scale(${sh.flip.includes('h') ? -1 : 1}, ${sh.flip.includes('v') ? -1 : 1})`
   const img: Record<string, string> = {
@@ -132,8 +135,14 @@ export function pictureHtml(sh: ShapeInline, uri: string, css: (c: string) => st
   }
   if (colors) img.filter = colors
   if (a.opacity) img.opacity = a.opacity
-  return `<span class="${cls}" style="${esc(cssText(frame))}"><img src="${esc(uri)}" alt="${esc(sh.alt ?? '')}" draggable="false" style="${esc(cssText(img))}"/></span>`
+  const pic = `<img src="${esc(uri)}" alt="${esc(sh.alt ?? '')}" draggable="false" style="${esc(cssText(img))}"/>`
+  if (!clip) return `<span class="${cls}" style="${esc(cssText(frame))}">${pic}</span>`
+  const inner = cssText({ position: 'absolute', inset: '0', overflow: 'hidden', 'clip-path': clip, '-webkit-clip-path': clip })
+  return `<span class="${cls}" style="${esc(cssText({ ...frame, overflow: 'visible' }))}"><span style="${esc(inner)}">${pic}</span></span>`
 }
+
+/** Règle de remplissage d'une forme trouée (cadre, anneau) pour clip-path: path(). */
+const evenOddOf = (kind: string): string => (shapeGeom(kind, 10, 10).evenOdd ? 'evenodd, ' : '')
 
 /** Couleur lisible du texte dans la forme : blanc ou presque noir sur un remplissage, sinon celle du document. */
 export function textColorOf(sh: ShapeInline, paint: Paint): string | null {

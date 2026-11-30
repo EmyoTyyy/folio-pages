@@ -74,10 +74,6 @@ export function cleanChange(c: Record<string, unknown>): { author: string; date:
   return { author, date: Number.isFinite(t) ? new Date(t).toISOString() : '' }
 }
 
-export function marksOfInline(x: Inline): Marks {
-  return cleanMarks(x as Marks)
-}
-
 export function makeRun(text: string, marks: Marks = {}): Run {
   return { text, ...cleanMarks(marks) }
 }

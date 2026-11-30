@@ -29,7 +29,6 @@ export type ThemeFont = (typeof THEME_FONTS)[number]
 
 /** Mises en forme sans valeur (présentes ou absentes). */
 export const RUN_FLAGS = ['bold', 'italic', 'underline', 'strike', 'code', 'sup', 'sub', 'caps', 'smallcaps', 'outline', 'shadow'] as const
-export type RunFlag = (typeof RUN_FLAGS)[number]
 
 /** Mises en forme avec une valeur, dans l'ordre d'écriture. */
 export const RUN_VALUES = ['link', 'color', 'highlight', 'font', 'size', 'letterSpacing', 'lang', 'underlineStyle', 'underlineColor', 'textBorder', 'textShading', 'glow'] as const
@@ -37,7 +36,6 @@ export const RUN_VALUES = ['link', 'color', 'highlight', 'font', 'size', 'letter
 /** Styles de soulignement (en plus du trait simple). */
 export const UNDERLINE_STYLES = ['double', 'thick', 'dotted', 'dashed', 'wavy'] as const
 export type UnderlineStyle = (typeof UNDERLINE_STYLES)[number]
-export type RunValue = (typeof RUN_VALUES)[number]
 
 export interface Marks {
   bold?: true
@@ -194,9 +192,6 @@ export interface MergeInline extends Marks {
   name: string
   opts?: Record<string, string>
 }
-
-/** Champs spéciaux du publipostage. */
-export const MERGE_SPECIALS = ['@address', '@greeting', '@record', '@sequence', '@next', '@nextif', '@skipif', '@if', '@fillin'] as const
 /** Réglages admis d'un champ de fusion. */
 export const MERGE_OPTS = ['field', 'op', 'value', 'then', 'else', 'prompt', 'default', 'salutation', 'nameFormat', 'punct', 'fallback', 'company', 'country', 'home'] as const
 export const MERGE_OPS = ['eq', 'ne', 'lt', 'gt', 'le', 'ge', 'empty', 'notEmpty', 'contains'] as const
@@ -342,6 +337,8 @@ export interface ShapeInline {
   wrap?: ShapeWrap
   /** Ordre de superposition : plus grand, plus haut. */
   z?: number
+  /** Position fixe sur la page : `y` se compte depuis le haut de la page (et non du paragraphe) ; le texte peut bouger, la forme reste. */
+  fixed?: true
   /** Remplissage et contour : couleur du thème, #rrggbb, ou « none ». */
   fill?: string
   line?: string
@@ -367,14 +364,13 @@ export interface ShapeInline {
   crop?: Crop
   /** Image libre : retouches (couleurs, transparence, ombre…). */
   adjust?: PictureAdjust
+  /** Image libre : rognée selon une forme (ellipse, cœur, étoile… : un nom de forme prédéfinie). */
+  clip?: string
   /** Éditeur seulement : la ressource d'origine de l'image (gardée d'un enregistrement à l'autre). */
   assetId?: string
 }
 
 export type Inline = Run | FieldInline | NoteInline | MathInline | MergeInline | SeqInline | BookmarkInline | XrefInline | IndexInline | CiteInline | FormInline | AttachmentInline | ShapeInline
-
-/** Éléments en ligne qui ne montrent rien d'eux-mêmes (signet, entrée d'index). */
-export const isHiddenInline = (x: Inline): boolean => 'type' in x && (x.type === 'bookmark' || x.type === 'xe')
 
 export const isRun = (x: Inline): x is Run => !('type' in x)
 
@@ -554,6 +550,8 @@ export type Block =
       border?: string
       /** Retouches : couleurs, transparence, ombre, halo, bords adoucis. */
       adjust?: PictureAdjust
+      /** Habillage rapproché ou au travers : les points du contour (0 à 1 de la largeur et de la hauteur de l'image), modifiés à la main. */
+      wrapPoints?: [number, number][]
     }
 
 /** Retouches d'une image. Absentes : l'image telle quelle. */
@@ -578,6 +576,8 @@ export interface PictureAdjust {
   softEdges?: number
   /** Reflet sous l'image : la part de sa hauteur reflétée, 10 à 100 %. */
   reflection?: number
+  /** Couleur rendue transparente (#rrggbb) : un fond uni disparaît. */
+  transparent?: string
 }
 
 /** Types d'encadré (les mêmes que les alertes Markdown de GitHub). */
@@ -636,9 +636,6 @@ export interface PicturesBlock {
 
 export const CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution'] as const
 export type CalloutKind = (typeof CALLOUT_KINDS)[number]
-
-/** Blocs contenus dans un bloc conteneur (citation, encadré, colonnes), sinon null. */
-export const innerBlocks = (b: Block): Block[] | null => (b.type === 'quote' || b.type === 'callout' || b.type === 'columns' ? b.blocks : null)
 
 export type BlockType = Block['type']
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>

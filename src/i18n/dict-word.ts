@@ -105,7 +105,6 @@ export const WORD_DICT = {
   'rb.group': { fr: 'Grouper', en: 'Group' },
   'rb.rotate': { fr: 'Rotation', en: 'Rotate' },
   'rb.sections': { fr: 'Sections', en: 'Sections' },
-  'rb.needPicture': { fr: 'Sélectionnez d’abord une image.', en: 'Select a picture first.' },
 
   // --- Références
   'rb.addText': { fr: 'Ajouter le texte', en: 'Add text' },
@@ -188,7 +187,6 @@ export const WORD_DICT = {
   'rb.training': { fr: 'Afficher la visite', en: 'Show training' },
 
   // --- Format de l'image
-  'rb.removeBg': { fr: 'Supprimer l’arrière-plan', en: 'Remove background' },
   'rb.corrections': { fr: 'Corrections', en: 'Corrections' },
   'rb.pictureColor': { fr: 'Couleur', en: 'Colour' },
   'rb.artistic': { fr: 'Effets artistiques', en: 'Artistic effects' },

@@ -31,6 +31,15 @@ export interface DialogHandle {
   close: (value?: string | null) => void
 }
 
+/**
+ * Rendre le focus à ce qui l'avait avant la fenêtre. L'éditeur, lui, se reprend par sa vue
+ * (setFocusBack) : son curseur est remis tout de suite, et la première lettre tapée n'est pas perdue.
+ */
+let focusBack = (el: HTMLElement): void => el.focus({ preventScroll: true })
+export function setFocusBack(fn: (el: HTMLElement) => void): void {
+  focusBack = fn
+}
+
 export function openDialog(o: DialogOptions): DialogHandle {
   const previous = document.activeElement as HTMLElement | null
   let resolve!: (v: string | null) => void
@@ -49,7 +58,7 @@ export function openDialog(o: DialogOptions): DialogHandle {
     if (el.open) el.close()
     el.remove()
     resolve(value)
-    if (previous && previous.isConnected) previous.focus({ preventScroll: true })
+    if (previous && previous.isConnected) focusBack(previous)
   }
 
   const buttons = o.actions.map((a) =>

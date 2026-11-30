@@ -13,7 +13,9 @@
 //   - une boîte plus haute qu'une page reste seule sur sa page et déborde :
 //     visible et corrigeable, plutôt qu'une boucle sans fin ;
 //   - les notes de bas de page d'une ligne vont sur la même page qu'elle : la
-//     place qu'elles prennent en bas de page est retirée de celle du texte.
+//     place qu'elles prennent en bas de page est retirée de celle du texte ;
+//   - une note trop longue pour la place qui reste commence sur la page de son
+//     appel et continue en bas de la page suivante (au moins une ligne d'abord).
 
 export interface Line {
   top: number
@@ -51,7 +53,17 @@ export interface PageBreak {
   top: number
   /** Hauteur occupée sur la page qui se termine. */
   used: number
+  /** Une note commencée sur la page qui se termine : la hauteur de sa suite, en bas de la nouvelle page. */
+  carry?: number
 }
+
+/** Une note coupée laisse au moins cette hauteur sur la page de son appel (une ligne de note). */
+export const MIN_NOTE_PART = 16
+/**
+ * Place gardée en plus pour la suite d'une note : la coupure se fait au bas d'une ligne,
+ * donc un peu plus haut que prévu, et la suite est d'autant plus longue (une ligne au plus).
+ */
+export const CARRY_SLACK = 20
 
 const EPS = 0.5
 
@@ -74,13 +86,20 @@ export function paginate(boxes: Box[], contentHeight: number | ((firstBox: numbe
   let i = 0
   let guard = 0
 
-  const newPage = (box: number, line: number, top: number) => {
-    breaks.push({ box, line, top, used: top - pageTop })
+  const newPage = (box: number, line: number, top: number, carry = 0) => {
+    breaks.push({ box, line, top, used: top - pageTop, ...(carry > 0 ? { carry } : {}) })
     // Une ligne de tableau en haut de page sous son en-tête répété : l'en-tête prend sa place.
     pageTop = top - (line === 0 ? (boxes[box]?.repeatHeight ?? 0) : 0)
     firstOnPage = box
     lineStart = line
-    pageNotes = 0
+    // La suite d'une note coupée occupe déjà le bas de la nouvelle page.
+    pageNotes = carry
+  }
+  /** La dernière note appelée entre deux hauteurs (celle qu'on peut couper). */
+  const lastNoteIn = (b: Box, from: number, to: number): NoteNeed | null => {
+    let best: NoteNeed | null = null
+    for (const n of b.notes ?? []) if (n.y >= from && n.y < to && (!best || n.y >= best.y)) best = n
+    return best
   }
   /** Notes appelées dans la boîte entre deux hauteurs. */
   const notesIn = (b: Box, from: number, to: number): number => {
@@ -118,11 +137,30 @@ export function paginate(boxes: Box[], contentHeight: number | ((firstBox: numbe
     if (b.kind === 'text' && !b.keepLines && b.lines) {
       const lines = b.lines()
       let k = -1
+      let split: { line: number; carry: number } | null = null
       for (let x = lineStart; x < lines.length; x++) {
-        if (lines[x].bottom + zone(pageNotes + notesIn(b, from, lines[x].bottom)) > limit + EPS) {
+        const through = notesIn(b, from, lines[x].bottom)
+        if (lines[x].bottom + zone(pageNotes + through) > limit + EPS) {
           k = x
+          // La ligne tient, mais pas sa (dernière) note : la note commence ici et continue
+          // sur la page suivante, si au moins une de ses lignes tient sous le texte.
+          const last = lastNoteIn(b, lines[x].top, lines[x].bottom)
+          if (last) {
+            const room = limit - lines[x].bottom - noteSep - (pageNotes + through - last.height)
+            const next = heightOf(i) * 0.6
+            if (room >= MIN_NOTE_PART && last.height > room && last.height - room + CARRY_SLACK <= next) split = { line: x, carry: last.height - room + CARRY_SLACK }
+          }
           break
         }
+      }
+      if (split) {
+        pageNotes = 0
+        if (split.line + 1 < lines.length) newPage(i, split.line + 1, lines[split.line + 1].top, split.carry)
+        else if (i + 1 < boxes.length) {
+          i++
+          newPage(i, 0, boxes[i].top, split.carry)
+        } else i++
+        continue
       }
       if (k < 0) {
         // Les lignes tiennent (la boîte déborde par sa marge intérieure) : on continue.

@@ -60,9 +60,6 @@ export function parseFieldToken(inner: string): { name: FieldName; format: strin
   return { name, format }
 }
 
-/** Écriture d'un champ en texte (Markdown, forme compacte). */
-export const fieldToken = (name: FieldName, format: string): string => (format ? `{{${name}:${format}}}` : `{{${name}}}`)
-
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 
 /**

@@ -10,7 +10,7 @@ import type { PageSetup } from '../format/types'
 import { t } from '../i18n/i18n'
 import { settings } from '../settings'
 import { h } from './dom'
-import { getPageView, setPage, styleName } from './panels'
+import { setPage, styleName } from './panels'
 
 const PX_PER_MM = 96 / 25.4
 const PT_PER_PX = 0.75
@@ -210,5 +210,3 @@ export class Ruler {
     this.markers[m].focus()
   }
 }
-
-export const rulerVisible = () => settings().ruler && !!getPageView()

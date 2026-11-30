@@ -78,10 +78,14 @@
     A text box: "shape": "textBox" (the text goes around it by default).
     A group: "shape": "group", "children": [shapes placed from its corner].
     A picture placed freely: "shape": "picture", "src": "asset:<id>",
-    "alt" (an "image" block is for a picture on its own line).
+    "alt" (an "image" block is for a picture on its own line), "clip":
+    "ellipse" (or heart, star5, roundRect…: cropped to that shape).
     Optional: "rotate", "flip", "lineWidth", "dash" (dash, dot…), "head" /
     "tail" ("triangle" makes an arrow), "transparency", "shadow", "z"
-    (stacking), "valign" of the text, "hidden", "blocks" for rich text.
+    (stacking), "valign" of the text, "hidden", "blocks" for rich text,
+    "fixed": true ("y" from the top of the page: stays put when the text
+    above changes). Shapes and free pictures also work in headers and
+    footers (a logo, a banner; "wrap": "behind" for a background).
   · callout: "kind" note, tip, important, warning or caution, "title",
     then text/md or "blocks".
   · divider: a horizontal line.   · pagebreak: start a new page.
@@ -95,7 +99,10 @@
     "bottom", "left" } in percent, "rotate" (90, 180, 270), "flip" ("h",
     "v"), "border" (a colour), "adjust" { "brightness", "contrast" (-100 to
     100), "saturation", "recolor" ("grayscale", "sepia"…), "transparency",
-    "shadow", "glow", "softEdges", "reflection" }.
+    "shadow", "glow", "softEdges", "reflection", "transparent": "#ffffff"
+    (that colour becomes see-through: a plain background disappears) }.
+    With "tight" or "through", "wrapPoints": [[x, y], …] (0 to 1 of the
+    picture, at least 3) is the outline the text follows.
   · glossary / abbreviations: the terms of the top-level "terms": [{
     "term": "WHO", "definition": "World Health Organization", "kind":
     "abbreviation" }] ("kind" "glossary" by default) used in the text.

@@ -42,7 +42,6 @@ export function spreadScale(sizes: { width: number; height: number }[], availW: 
 }
 
 let current: SpreadView | null = null
-export const getSpread = () => current
 
 /** Les pages côte à côte (et le mode lecture s'il le faut), ou la page verticale. */
 export function setSideToSide(app: FolioApp, on: boolean): void {

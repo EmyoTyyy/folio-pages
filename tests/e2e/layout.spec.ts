@@ -264,6 +264,8 @@ test.describe('vue page', () => {
     })
     const box = (await editor(page).boundingBox())!
     await page.mouse.click(box.x + 40, lineEnd)
+    // L'éditeur lit la position du clic un instant après (selectionchange) : pas de flèche avant.
+    await page.waitForTimeout(80)
     await page.keyboard.press('ArrowDown')
     await page.keyboard.type('§')
     const y = await page.evaluate(() => {

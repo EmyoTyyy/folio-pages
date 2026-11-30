@@ -609,8 +609,6 @@ add('callouts', 'accentBorderCallout1', (w, h) => g(new P().rect(0, 0, w, h).d, 
 
 export const SHAPES: readonly ShapeDef[] = S
 const BY_ID = new Map(S.map((s) => [s.id, s]))
-/** Le nom d'une forme connue ; sinon null. */
-export const shapeDef = (id: string): ShapeDef | null => BY_ID.get(id) ?? null
 export const isShapeKind = (id: string): boolean => BY_ID.has(id)
 
 /** Les formes « traits » : jamais remplies, sans texte. */
@@ -630,6 +628,8 @@ export function textBox(id: string, w: number, h: number): [number, number, numb
 
 /** Ce qu'un document peut nommer : les formes, la zone de texte, le groupe. */
 export const SHAPE_KINDS: readonly string[] = [...S.map((s) => s.id), 'textBox', 'picture', 'group']
+/** Les formes fermées : celles qui peuvent servir de cadre à une image (rogner selon une forme). */
+export const CLIP_KINDS: readonly string[] = S.filter((s) => !s.draw(10, 10).open).map((s) => s.id)
 export const SHAPE_ID = /^[A-Za-z0-9_-]{1,64}$/
 export const SHAPE_LIMITS = { children: 100, depth: 3 }
 /** Des noms courants pour les formes (une IA écrit volontiers « circle » ou « arrow »). */

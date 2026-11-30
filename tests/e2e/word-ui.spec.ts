@@ -47,10 +47,11 @@ test('une fonction à venir est grisée, sa bulle le dit, et le clic ne fait rie
   await chart.click({ force: true })
   expect(JSON.stringify(await blocks(page))).toBe(before)
   await expect(page.locator('[data-popover], dialog[open]')).toHaveCount(0)
-  // Dans un menu aussi : Sélectionner ▸ Sélectionner les objets.
+  // Sélectionner ▸ Sélectionner les objets n'est plus grisé (0.19).
   await tab(page, 'home')
   await rb(page, 'select')
-  await expect(page.locator('[data-popover] .is-soon').first()).toHaveAttribute('title', /bientôt/)
+  await expect(page.locator('[data-popover] [data-select="objects"]')).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(page.locator('[data-popover] .is-soon')).toHaveCount(0)
   errors.check()
 })
 

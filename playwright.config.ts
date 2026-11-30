@@ -4,7 +4,8 @@ import { defineConfig } from '@playwright/test'
 // exactement comme un utilisateur qui double-clique dessus.
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 30_000,
+  // 45 s : quelques tests font beaucoup (impression, exports) et tout tourne en parallèle.
+  timeout: 45_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,
   retries: 0,
@@ -12,7 +13,9 @@ export default defineConfig({
   use: {
     viewport: { width: 1280, height: 900 },
     locale: 'fr-FR',
-    trace: 'retain-on-failure',
+    // Pas de trace par défaut : l'enregistrer pour chaque test (même s'il passe) ralentit tout et
+    // faisait déborder la fermeture des tests lourds. FOLIO_TRACE=1 la remet (en cas d'échec).
+    trace: process.env.FOLIO_TRACE ? 'retain-on-failure' : 'off',
   },
   projects: [
     // En local : le Chrome installé. En CI : le Chromium de Playwright (mêmes API).

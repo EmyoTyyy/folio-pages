@@ -26,12 +26,13 @@ import { applyAppearance } from './settings'
 import { capturePristine, readDocBlock } from './file/shell'
 import { reportDialog, reportSummary } from './ui/actions'
 import { buildChrome } from './ui/chrome'
-import { toast } from './ui/dialog'
+import { setFocusBack, toast } from './ui/dialog'
 import { brokenScreen, fatalScreen, refusedScreen, unlockScreen } from './ui/screens'
 import { decryptEnvelope, parseEnvelope } from './file/crypto'
 import { publishLocked } from './api'
 import { loadPacks } from './ui/packs'
 import { announceUpdate, autoCheckUpdates } from './ui/updates'
+import { installCrashGuard } from './ui/crashguard'
 
 function dismissSplash(): void {
   const s = document.getElementById('folio-splash')
@@ -52,6 +53,13 @@ function start(init: AppInit): FolioApp {
   const app = new FolioApp(init, chrome.editorMount)
   chrome.attach(app)
   publishApi(app)
+  installCrashGuard(app)
+  // Une fenêtre fermée rend le focus à l'éditeur par sa vue (curseur remis aussitôt), sinon à l'élément.
+  setFocusBack((el) => {
+    const view = el === app.view.dom ? app.view : app.alt && el === app.alt.dom ? app.alt : null
+    if (view) view.focus()
+    else el.focus({ preventScroll: true })
+  })
   const summary = reportSummary(init.report)
   if (summary) toast(summary, { kind: 'warning', action: { label: t('action.details'), run: () => reportDialog(app) } })
   if (init.boot !== 'recovered-text') void app.checkRecovery()

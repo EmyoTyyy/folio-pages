@@ -426,6 +426,7 @@ function blockNodes(b: Block, ctx: ToCtx): PMNode[] {
             flip: b.flip ?? null,
             border: b.border ?? null,
             adjust: b.adjust ? { ...b.adjust } : null,
+            wrapPoints: b.wrapPoints ? b.wrapPoints.map((p) => [p[0], p[1]]) : null,
           },
           runsToInline(b.caption),
         ),
@@ -453,8 +454,16 @@ export function metaAttrs(meta: Meta): Record<string, unknown> {
 
 /** Images et fichiers joints (« asset:id ») d'une liste de blocs, en profondeur. */
 export function imageRefs(blocks: Block[], out = new Set<string>()): Set<string> {
+  // Les images libres (et celles d'un groupe) d'un en-tête ou d'un pied de page aussi.
+  const shape = (d: ShapeInline) => {
+    if (d.src?.startsWith('asset:')) out.add(d.src.slice(6))
+    d.children?.forEach(shape)
+  }
   const inl = (items: Inline[]) => {
-    for (const x of items) if (!isRun(x) && x.type === 'attachment' && x.src.startsWith('asset:')) out.add(x.src.slice(6))
+    for (const x of items) {
+      if (!isRun(x) && x.type === 'attachment' && x.src.startsWith('asset:')) out.add(x.src.slice(6))
+      else if (!isRun(x) && x.type === 'shape') shape(x)
+    }
   }
   for (const b of blocks) {
     if (b.type === 'paragraph' || b.type === 'heading') inl(b.content)
@@ -733,6 +742,7 @@ function pmBlock(node: PMNode, ctx: FromCtx): Block | null {
       if (a.flip) img.flip = a.flip
       if (a.border) img.border = a.border
       if (a.adjust) img.adjust = { ...a.adjust }
+      if (a.wrapPoints && (a.wrap === 'tight' || a.wrap === 'through')) img.wrapPoints = (a.wrapPoints as [number, number][]).map((p) => [p[0], p[1]])
       return img
     }
     case n.bullet_list:

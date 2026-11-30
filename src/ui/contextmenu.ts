@@ -62,9 +62,6 @@ type Entry = Item | 'sep'
 
 let open: ContextMenu | null = null
 
-/** Le menu ouvert, s'il y en a un (tests, fermeture). */
-export const contextMenuOpen = (): boolean => !!open
-
 class ContextMenu {
   readonly el: HTMLElement
   private list: HTMLElement

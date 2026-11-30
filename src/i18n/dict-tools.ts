@@ -64,7 +64,7 @@ export const TOOLS_DICT = {
   'exp.title': { fr: 'Exporter', en: 'Export' },
   'exp.intro': { fr: 'Une copie du document dans un autre format. Le fichier Folio Pages ne change pas.', en: 'A copy of the document in another format. The Folio Pages file does not change.' },
   'exp.go': { fr: 'Exporter', en: 'Export' },
-  'exp.docx': { fr: 'Document Word (.docx)', en: 'Word document (.docx)' },
+  'exp.docx': { fr: 'Document .docx', en: '.docx document' },
   'exp.docx.desc': { fr: 'Pour Microsoft 365, Google Docs, LibreOffice.', en: 'For Microsoft 365, Google Docs, LibreOffice.' },
   'exp.odt': { fr: 'OpenDocument (.odt)', en: 'OpenDocument (.odt)' },
   'exp.odt.desc': { fr: 'Le format de LibreOffice : styles, notes, sommaire, formules.', en: 'The LibreOffice format: styles, notes, contents, formulas.' },

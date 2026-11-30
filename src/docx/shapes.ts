@@ -7,7 +7,7 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { isLineKind, isShapeKind } from '../format/shapes'
-import { THEME_COLORS, type ShapeInline } from '../format/types'
+import { type ShapeInline } from '../format/types'
 
 const EMU = 12700
 const emu = (pt: number) => Math.round(pt * EMU)
@@ -71,7 +71,7 @@ function picXml(d: ShapeInline, rid: string, off: [number, number], id: number):
   return (
     `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${Math.abs(id)}" name="${xa(d.name ?? d.id)}"${d.alt ? ` descr="${xa(d.alt)}"` : ''}/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip r:embed="${rid}"/>${crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
-    `<pic:spPr><a:xfrm${rot}${flip}><a:off x="${emu(off[0])}" y="${emu(off[1])}"/><a:ext cx="${emu(d.width)}" cy="${emu(d.height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${ln}</pic:spPr></pic:pic>`
+    `<pic:spPr><a:xfrm${rot}${flip}><a:off x="${emu(off[0])}" y="${emu(off[1])}"/><a:ext cx="${emu(d.width)}" cy="${emu(d.height)}"/></a:xfrm><a:prstGeom prst="${xa(d.clip ?? 'rect')}"><a:avLst/></a:prstGeom>${ln}</pic:spPr></pic:pic>`
   )
 }
 
@@ -126,7 +126,7 @@ export function shapeRun(d: ShapeInline, o: ShapeXmlOpts, n: number, rank: numbe
     const dist = d.wrap === 'square' || d.wrap === 'topBottom' ? ' distT="45720" distB="45720" distL="114300" distR="114300"' : ' distT="0" distB="0" distL="114300" distR="114300"'
     drawing =
       `<wp:anchor${dist} simplePos="0" relativeHeight="${251659264 + rank * 1024}" behindDoc="${d.wrap === 'behind' ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="1">` +
-      `<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>${emu(d.x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>${emu(d.y)}</wp:posOffset></wp:positionV>` +
+      `<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>${emu(d.x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="${d.fixed ? 'page' : 'paragraph'}"><wp:posOffset>${emu(d.y)}</wp:posOffset></wp:positionV>` +
       `${extent}${wrap}${docPr}${frame}${graphic}</wp:anchor>`
   }
   const req = isGroup ? 'wpg' : 'wps'
@@ -153,57 +153,66 @@ export function withShapes(
 ): Uint8Array {
   if (!shapes.length) return bytes
   const files = unzipSync(bytes)
-  const name = 'word/document.xml'
-  let xml = strFromU8(files[name])
-  // Les images libres des groupes : un fichier et une relation chacune.
-  const blips = new Map<string, string>()
-  const rels = 'word/_rels/document.xml.rels'
-  let relXml = files[rels] ? strFromU8(files[rels]) : ''
   let types = strFromU8(files['[Content_Types].xml'])
-  const walkPics = (d: ShapeInline, top: boolean) => {
-    if (d.shape === 'picture' && !top && relXml) {
-      const m = media(d)
-      if (!m) return
-      const k = blips.size + 1
-      const ext = m.ext === 'jpeg' ? 'jpg' : m.ext
-      files[`word/media/folio-shape-pic${k}.${ext}`] = m.data
-      relXml = relXml.replace('</Relationships>', () => `<Relationship Id="rIdFolioPic${k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/folio-shape-pic${k}.${ext}"/></Relationships>`)
-      if (!new RegExp(`Extension="${ext}"`, 'i').test(types)) types = types.replace('</Types>', () => `<Default Extension="${ext}" ContentType="image/${m.ext}"/></Types>`)
-      blips.set(d.id, `rIdFolioPic${k}`)
-    }
-    d.children?.forEach((c) => walkPics(c, false))
-  }
-  for (const sh of shapes) walkPics(sh.data, true)
-  if (blips.size) {
-    files[rels] = strToU8(relXml)
-    files['[Content_Types].xml'] = strToU8(types)
-  }
-  // Le texte des zones : les paragraphes entre les deux marques, retirés du corps.
+  let pics = 0
+  // Le texte des zones : les paragraphes entre les deux marques, retirés du corps (écrits là, même pour un en-tête).
   const texts = new Map<number, string>()
+  const body = 'word/document.xml'
+  let main = strFromU8(files[body])
   const para = (mark: string) => new RegExp(`<w:p\\b(?:(?!<w:p\\b)[\\s\\S])*?${mark}[\\s\\S]*?<\\/w:p>`)
   for (let k = 0; ; k++) {
-    const s = para(`${TEXT_MARK}${k}S`).exec(xml)
+    const s = para(`${TEXT_MARK}${k}S`).exec(main)
     if (!s) break
-    const e = para(`${TEXT_MARK}${k}E`).exec(xml.slice(s.index))
+    const e = para(`${TEXT_MARK}${k}E`).exec(main.slice(s.index))
     if (!e) break
     const from = s.index
-    const inner = xml.slice(from + s[0].length, from + e.index)
-    texts.set(k, inner)
-    xml = xml.slice(0, from) + xml.slice(from + e.index + e[0].length)
+    texts.set(k, main.slice(from + s[0].length, from + e.index))
+    main = main.slice(0, from) + main.slice(from + e.index + e[0].length)
   }
-  xml = xml.replace(new RegExp(`<w:r>(?:(?!<\\/w:r>)[\\s\\S])*?${SHAPE_MARK}(\\d+)#(?:(?!<\\/w:r>)[\\s\\S])*?<\\/w:r>`, 'g'), (_all, n: string) => {
-    const s = shapes[Number(n)]
-    if (!s) return ''
-    return shapeRun(s.data, { text: (id) => (s.texts.has(id) ? (texts.get(s.texts.get(id)!) ?? null) : null), white, blip: (d) => blips.get(d.id) ?? null }, Number(n), s.rank)
-  })
-  // Les espaces de noms des formes, s'il en manque.
-  xml = xml.replace(/<w:document\b[^>]*>/, (root) => {
-    let r = root
-    for (const [k, v] of Object.entries(NS)) if (!r.includes(`${k}=`)) r = r.replace(/>$/, ` ${k}="${v}">`)
-    if (!/mc:Ignorable="[^"]*wps/.test(r)) r = r.includes('mc:Ignorable="') ? r.replace('mc:Ignorable="', 'mc:Ignorable="wps wpg ') : r.replace(/>$/, ' mc:Ignorable="wps wpg">')
-    return r
-  })
-  files[name] = strToU8(xml)
+  files[body] = strToU8(main)
+  const markRun = new RegExp(`<w:r>(?:(?!<\\/w:r>)[\\s\\S])*?${SHAPE_MARK}(\\d+)#(?:(?!<\\/w:r>)[\\s\\S])*?<\\/w:r>`, 'g')
+  // Le corps, puis les en-têtes et pieds de page qui portent des formes : chaque partie a ses relations.
+  for (const name of Object.keys(files)) {
+    if (!/^word\/(document|header\d+|footer\d+)\.xml$/.test(name)) continue
+    let xml = strFromU8(files[name])
+    if (!xml.includes(SHAPE_MARK)) continue
+    const rels = name.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')
+    let relXml = files[rels] ? strFromU8(files[rels]) : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
+    const blips = new Map<string, string>()
+    // Les images libres des groupes : un fichier et une relation chacune.
+    const walkPics = (d: ShapeInline, top: boolean) => {
+      if (d.shape === 'picture' && !top) {
+        const m = media(d)
+        if (!m) return
+        const k = ++pics
+        const ext = m.ext === 'jpeg' ? 'jpg' : m.ext
+        files[`word/media/folio-shape-pic${k}.${ext}`] = m.data
+        relXml = relXml.replace('</Relationships>', () => `<Relationship Id="rIdFolioPic${k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/folio-shape-pic${k}.${ext}"/></Relationships>`)
+        if (!new RegExp(`Extension="${ext}"`, 'i').test(types)) types = types.replace('</Types>', () => `<Default Extension="${ext}" ContentType="image/${m.ext}"/></Types>`)
+        blips.set(d.id, `rIdFolioPic${k}`)
+      }
+      d.children?.forEach((c) => walkPics(c, false))
+    }
+    for (const m of xml.matchAll(new RegExp(`${SHAPE_MARK}(\\d+)#`, 'g'))) {
+      const sh = shapes[Number(m[1])]
+      if (sh) walkPics(sh.data, true)
+    }
+    if (blips.size) files[rels] = strToU8(relXml)
+    xml = xml.replace(markRun, (_all, n: string) => {
+      const s = shapes[Number(n)]
+      if (!s) return ''
+      return shapeRun(s.data, { text: (id) => (s.texts.has(id) ? (texts.get(s.texts.get(id)!) ?? null) : null), white, blip: (d) => blips.get(d.id) ?? null }, Number(n), s.rank)
+    })
+    // Les espaces de noms des formes, s'il en manque.
+    xml = xml.replace(/<w:(document|hdr|ftr)\b[^>]*>/, (root) => {
+      let r = root
+      for (const [k, v] of Object.entries(NS)) if (!r.includes(`${k}=`)) r = r.replace(/>$/, ` ${k}="${v}">`)
+      if (!/mc:Ignorable="[^"]*wps/.test(r)) r = r.includes('mc:Ignorable="') ? r.replace('mc:Ignorable="', 'mc:Ignorable="wps wpg ') : r.replace(/>$/, ' mc:Ignorable="wps wpg">')
+      return r
+    })
+    files[name] = strToU8(xml)
+  }
+  files['[Content_Types].xml'] = strToU8(types)
   return zipSync(files, { level: 6 })
 }
 
@@ -331,6 +340,8 @@ export function pictureFromPic(p: XNode, pic: (rid: string) => string | null): R
     const crop = { top: pc('t'), right: pc('r'), bottom: pc('b'), left: pc('l') }
     if (crop.top || crop.right || crop.bottom || crop.left) out.crop = crop
   }
+  const prst = kid(sp, 'a:prstGeom')?.attrs.prst
+  if (prst && prst !== 'rect') out.clip = prst
   const ln = kid(sp, 'a:ln')
   const c = ln && !kid(ln, 'a:noFill') ? colorOf(kid(ln, 'a:solidFill')) : null
   if (c) {
@@ -411,7 +422,7 @@ export function shapeFromDrawing(drawing: XNode, text: (box: XNode) => unknown[]
 }
 
 /** La place d'un dessin ancré (forme ou image libre) : position, habillage, plan. */
-export function placeAnchored(shape: Record<string, unknown>, anchor: XNode, lose: (code: string) => void, col: { width: number; marginLeft: number }): void {
+export function placeAnchored(shape: Record<string, unknown>, anchor: XNode, lose: (code: string) => void, col: { width: number; marginLeft: number; marginTop?: number }): void {
   const w = shape.width as number
   const ph = kid(anchor, 'wp:positionH')
   const pv = kid(anchor, 'wp:positionV')
@@ -428,8 +439,12 @@ export function placeAnchored(shape: Record<string, unknown>, anchor: XNode, los
   else if (ph?.attrs.relativeFrom === 'page') x -= col.marginLeft
   shape.x = Math.round(x * 10) / 10
   const vrel = pv?.attrs.relativeFrom
-  shape.y = vrel === 'paragraph' || vrel === 'line' ? (offText(pv) ?? 0) : 0
-  if (vrel && vrel !== 'paragraph' && vrel !== 'line') lose('shape-position')
+  // Depuis la page ou sa marge : une position fixe sur la page (y depuis le haut de la page).
+  if (vrel === 'page' || vrel === 'margin' || vrel === 'topMargin') {
+    shape.y = Math.round(((offText(pv) ?? 0) + (vrel === 'page' ? 0 : (col.marginTop ?? 72))) * 10) / 10
+    if (shape.wrap !== 'inline') shape.fixed = true
+  } else shape.y = vrel === 'paragraph' || vrel === 'line' ? (offText(pv) ?? 0) : 0
+  if (vrel && !['paragraph', 'line', 'page', 'margin', 'topMargin'].includes(vrel)) lose('shape-position')
   if (kid(anchor, 'wp:wrapNone')) shape.wrap = anchor.attrs.behindDoc === '1' || anchor.attrs.behindDoc === 'true' ? 'behind' : 'front'
   else if (kid(anchor, 'wp:wrapTopAndBottom')) shape.wrap = 'topBottom'
   else shape.wrap = 'square'
@@ -438,6 +453,3 @@ export function placeAnchored(shape: Record<string, unknown>, anchor: XNode, los
   if (rh !== null && rh >= 251658240) shape.z = Math.min(100000, Math.round((rh - 251658240) / 1024))
   else if (rh) shape.z = Math.min(100000, Math.round(rh / 1024))
 }
-
-/** Les couleurs du thème du format (pour les tests). */
-export const SHAPE_THEME_COLORS = THEME_COLORS

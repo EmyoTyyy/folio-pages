@@ -12,7 +12,7 @@ import { CHART_LIMITS } from './chart'
 import { DIAGRAM_COLORS, DIAGRAM_KINDS, DIAGRAM_LIMITS } from './diagram'
 import { PICTURE_LAYOUTS, PICTURES_LIMITS, isPictureSrc } from './pictures'
 import { TREE_LIMITS } from './tree'
-import { SHAPE_ALIASES, SHAPE_ID, SHAPE_KINDS, SHAPE_LIMITS } from './shapes'
+import { CLIP_KINDS, SHAPE_ALIASES, SHAPE_ID, SHAPE_KINDS, SHAPE_LIMITS } from './shapes'
 import { CALLOUT_KINDS, CHART_KINDS, FORM_KINDS, INK_LIMITS, UNDERLINE_STYLES, UNICODE_RANGE, AUTHORITY_CATEGORIES, BOOKMARK_NAME, DOC_KEY, CITATION_STYLES, SOURCE_ID, SOURCE_TYPES, XREF_SHOWS, CODE_COLORS, COMMENT_ID, FIELD_NAMES, ID_PATTERN, KEY_PATTERN, NOTE_FORMATS, NOTE_RESTARTS, NUMBERINGS, PAGE_NUMBER_FORMATS, PAPER_SIZES, TABLE_STYLES, THEME_COLORS, MERGE_OPS, MERGE_TYPES, ADDRESS_FIELDS, LINE_DASHES, LINE_ENDS, SHAPE_WRAPS } from './types'
 
 export const LIMITS = {
@@ -268,6 +268,7 @@ const pictureAdjust = () =>
       glow: color('A soft glow around the picture, in this colour.'),
       softEdges: int({ min: 0, max: 50, doc: 'Soft edges, in points.' }),
       reflection: int({ min: 0, max: 100, doc: 'A reflection below the picture: the share of its height reflected, 10 to 100 (percent).' }),
+      transparent: hexColor('Make this colour transparent ("#rrggbb"): the pixels of nearly this colour, such as a plain white background, become see-through.'),
     },
     { doc: 'Picture corrections and effects.' },
   )
@@ -403,6 +404,7 @@ const inline = tagged({
           aliases: { inlinewithtext: 'inline', infront: 'front', infrontoftext: 'front', over: 'front', behindtext: 'behind', under: 'behind', topandbottom: 'topBottom', topbottom: 'topBottom', tight: 'square', through: 'square', around: 'square' },
         }),
         z: int({ min: -100000, max: 100000, doc: 'Stacking order: higher is on top.' }),
+        fixed: bool({ def: false, doc: 'Fixed position on the page: "y" is counted from the top edge of the page instead of the paragraph, so the shape stays put when the text above it changes (it stays on the page of its paragraph).' }),
         fill: str({ max: 30, test: isPaint, doc: 'Fill colour: "#rrggbb", a theme colour (text, accent1 … accent6) or "none".' }),
         line: str({ max: 30, test: isPaint, doc: 'Outline colour, or "none".' }),
         lineWidth: num({ min: 0, max: 50, step: 0.25, doc: 'Outline width in points (default 1).' }),
@@ -421,6 +423,7 @@ const inline = tagged({
         src: str({ max: LIMITS.asset, test: isImageSrc, refusal: 'unsafe-image', doc: 'A "picture" shape only: the picture, "asset:<id>" (see "assets") or a "data:image/…;base64," URI.' }),
         crop: pictureCrop(),
         adjust: pictureAdjust(),
+        clip: enumOf(CLIP_KINDS, { doc: 'A "picture" shape only: crop the picture to this shape (ellipse, roundRect, heart, star5, hexagon…; any closed shape name).' }),
       },
       { doc: 'A shape, text box, picture placed freely ("shape": "picture" with "src") or group anchored in this paragraph: it moves with the paragraph but sits anywhere on the page (x, y from the margin and the paragraph top). Put it at the start of the paragraph.' },
     ),
@@ -936,6 +939,10 @@ const block = tagged({
         flip: enumOf(['h', 'v', 'hv'], { aliases: { horizontal: 'h', vertical: 'v', both: 'hv' } }),
         border: color('Draw a border around the picture, in this colour.'),
         adjust: pictureAdjust(),
+        wrapPoints: arr(arr(num({ min: -0.5, max: 1.5, step: 0.001 }), { max: 2 }), {
+          max: 200,
+          doc: 'With wrap "tight" or "through": the outline the text follows, as [x, y] points from 0 to 1 of the picture’s width and height (clockwise). Leave it out to follow the picture’s own outline.',
+        }),
       },
       { required: ['src'], doc: 'A picture, with an optional caption.' },
     ),

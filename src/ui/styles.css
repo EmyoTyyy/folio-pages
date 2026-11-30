@@ -1878,10 +1878,6 @@ textarea {
 .fp-rb-group[data-group='paragraph'] .fp-rb-group__body {
   max-width: 300px;
 }
-.fp-rb-break {
-  flex-basis: 100%;
-  height: 0;
-}
 .fp-rb-group__foot {
   display: flex;
   align-items: center;
@@ -2079,19 +2075,6 @@ textarea {
   white-space: nowrap;
   overflow: hidden;
   max-width: 100%;
-}
-.fp-style-chip__name,
-.fp-theme-chip__name {
-  font-size: 11px;
-  color: var(--fp-text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.fp-theme-chip__sample {
-  font-size: 18px;
-  line-height: 1;
 }
 .fp-rb-gallery--themes {
   max-width: none;
@@ -2537,11 +2520,6 @@ select.fp-input[size] {
 .fp-stats td {
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-.fp-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 6px 22px;
 }
 .fp-keys {
   display: grid;
@@ -4491,12 +4469,6 @@ body {
   border: 0;
   border-top: 1px solid var(--fp-border);
   margin: 4px 6px;
-}
-.fp-ctx__hint {
-  margin: 4px 8px 2px;
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--fp-text-dim);
 }
 .fp-ctx__empty {
   margin: 8px;
@@ -8793,4 +8765,174 @@ body.fp-shape-dragging * {
 }
 .fp-cheat__or {
   color: var(--fp-text-dim);
+}
+
+/* Fenêtre « Un problème est survenu » : les détails à copier. */
+.fp-crash__details {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--fp-sunken);
+  font: 11.5px/1.45 var(--fp-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Couleur transparente : la pipette sur l'image à retoucher. */
+.fp-picking-color .fp-figure__frame img,
+.fp-picking-color .fp-shape__pic img {
+  cursor: crosshair;
+}
+.fp-pfx__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--fp-border-strong);
+  background-image: linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%), linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+  flex: none;
+}
+
+/* Sélection des objets : le texte ne prend plus la souris, les objets (même derrière le texte) si. */
+.fp-select-objects .fp-page,
+.fp-select-objects .fp-prose {
+  cursor: default;
+}
+.fp-select-objects .fp-prose * {
+  pointer-events: none;
+}
+.fp-select-objects .fp-prose .fp-shape__box,
+.fp-select-objects .fp-prose .fp-shape__box * {
+  pointer-events: auto;
+}
+.fp-select-objects .fp-shape[data-wrap='behind'] > .fp-shape__box {
+  z-index: 5000 !important;
+}
+.fp-marquee {
+  position: fixed;
+  z-index: 9000;
+  pointer-events: none;
+  border: 1px dashed var(--fp-accent);
+  background: color-mix(in srgb, var(--fp-accent) 10%, transparent);
+}
+
+/* Points d'habillage d'une image : le contour que suit le texte, ses points à tirer. */
+.fp-wrapedit {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+.fp-wrapedit__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fp-wrapedit__poly {
+  fill: color-mix(in srgb, var(--fp-accent) 10%, transparent);
+  stroke: var(--fp-accent);
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.fp-wrapedit__edge {
+  stroke: transparent;
+  stroke-width: 12px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: copy;
+}
+.fp-wrapedit__pt {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 2px;
+  background: #000;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+}
+.fp-figure.is-wrap-editing .fp-figure__handle {
+  display: none;
+}
+
+/* Formes des en-têtes et pieds de page, dessinées sur les feuilles (sans interaction). */
+.fp-shape--static {
+  cursor: default;
+  pointer-events: none;
+}
+.fp-shape--inline {
+  display: inline-block;
+  vertical-align: bottom;
+}
+.fp-shape--inline > .fp-shape--static {
+  position: relative;
+}
+.fp-shape--static[data-shape='textBox'] .fp-shape__text {
+  text-align: left;
+}
+/* Pendant la modification des points : l'image passe au-dessus du texte qui l'habille (ses points se prennent). */
+.fp-figure.is-wrap-editing {
+  position: relative;
+  z-index: 20;
+}
+
+/* Note coupée : son début en bas de sa page, sa suite en bas de la suivante (filet sur toute la largeur, comme d'habitude). */
+.fp-note-part {
+  position: relative;
+}
+.fp-note--cont .fp-note__num {
+  visibility: hidden;
+}
+.fp-notes-zone--foot:has(> .fp-note-part--rest:first-child)::before {
+  width: 100%;
+}
+/* Une note coupée qu'on modifie : entière, le temps de la modification. */
+.fp-note-part:has(> .fp-note.is-editing) {
+  height: auto !important;
+  overflow: visible !important;
+}
+.fp-note-part:has(> .fp-note.is-editing) > .fp-note {
+  margin-top: 0 !important;
+}
+/* Enregistrement automatique allumé, en attente du premier Ctrl+S (le fichier à désigner). */
+.fp-autosave.is-pending .fp-autosave__thumb {
+  opacity: 0.6;
+}
+
+/* Volets latéraux (navigation, documents, recherche, sélection, révisions) : ils s'ouvrent en glissant
+   doucement depuis leur bord. Transformation et opacité seulement : rien ne se remet en page pendant
+   l'animation, même sur un long document. */
+@keyframes fp-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--fp-pane-from, -14px));
+  }
+}
+.fp-nav:not([hidden]),
+.fp-selpane:not([hidden]),
+.fp-review:not([hidden]) {
+  animation: fp-pane-in 0.22s var(--fp-ease);
+}
+.fp-lookup,
+.fp-selpane {
+  --fp-pane-from: 14px;
+}
+.fp-review[data-side='horizontal'] {
+  --fp-pane-from: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-nav:not([hidden]),
+  .fp-selpane:not([hidden]),
+  .fp-review:not([hidden]) {
+    animation: none;
+  }
 }

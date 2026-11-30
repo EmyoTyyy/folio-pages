@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageLabel, paginate, type Box } from '../../src/layout/paginate'
+import { CARRY_SLACK, MIN_NOTE_PART, pageLabel, paginate, type Box } from '../../src/layout/paginate'
 
 /** Paragraphe de n lignes de hauteur h, à partir de y. */
 function para(y: number, n: number, h = 20, extra: Partial<Box> = {}): Box {
@@ -129,6 +129,31 @@ describe('coupure en pages', () => {
       expect(b.used).toBeLessThanOrEqual(900 + 8 + 0.5)
       prev = b.top
     }
+  })
+})
+
+describe('notes de bas de page longues (0.19)', () => {
+  it('une note trop longue commence sur la page de son appel et continue sur la suivante', () => {
+    // Page de 400 px ; un paragraphe de 15 lignes (300 px) dont la 13e ligne appelle une note de 200 px.
+    const p = para(0, 15, 20)
+    p.notes = [{ y: 250, height: 200 }]
+    const breaks = paginate([p, para(310, 5, 20)], 400, 12)
+    // L'appel (ligne 13, 240–260) reste en page 1 ; la note y commence (au moins une ligne), la suite passe.
+    expect(breaks[0].line).toBe(13)
+    const room = 400 - 260 - 12
+    expect(room).toBeGreaterThanOrEqual(MIN_NOTE_PART)
+    expect(breaks[0].carry).toBe(200 - room + CARRY_SLACK)
+    // La page suivante garde cette place en bas : ses lignes s'arrêtent plus haut.
+    const next = breaks[1]
+    if (next) expect(next.used).toBeLessThanOrEqual(400 - breaks[0].carry! - 12 + 0.5)
+  })
+
+  it('sans la place d’une ligne de note, l’appel passe à la page suivante (comme avant)', () => {
+    const p = para(0, 20, 20)
+    p.notes = [{ y: 390, height: 200 }]
+    const breaks = paginate([p], 400, 12)
+    expect(breaks[0].carry).toBeUndefined()
+    expect(breaks[0].line).toBeLessThanOrEqual(19)
   })
 })
 

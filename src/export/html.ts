@@ -320,7 +320,7 @@ export class HtmlWriter {
       const src = data ? (this.o.imageHref ? this.o.imageHref(d.src!.slice(6), data.mime) : `data:${data.mime};base64,${data.base64}`) : ''
       if (!src) return ''
       inner = pictureHtml(d, src, (c) => resolveColor(c, doc), 'shape-picture')
-      if (d.line && d.line !== 'none') inner += shapeSvg({ ...d, fill: 'none' }, paint, ' style="position:absolute;left:0;top:0;overflow:visible"')
+      if (d.line && d.line !== 'none') inner += shapeSvg({ ...d, fill: 'none', ...(d.clip ? { shape: d.clip } : {}) }, paint, ' style="position:absolute;left:0;top:0;overflow:visible"')
     }
     if (d.blocks?.length && d.shape !== 'group') {
       const [l, t, r, b] = shapeTextBox(d.shape, d.width * PX, d.height * PX)

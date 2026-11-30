@@ -4,7 +4,7 @@
 // état de l'affichage (pas du document) : ils ne s'enregistrent pas.
 
 import type { Node as PMNode } from 'prosemirror-model'
-import { NodeSelection, Plugin, PluginKey, TextSelection, type Command, type EditorState } from 'prosemirror-state'
+import { Plugin, PluginKey, TextSelection, type Command, type EditorState } from 'prosemirror-state'
 import { Decoration, DecorationSet, type NodeView } from 'prosemirror-view'
 import type { MailMerge, MergeInline } from '../format/types'
 import { fieldText, placeholder, recipients, type MergeContext } from '../merge/engine'
@@ -140,10 +140,4 @@ export function insertMergeField(name: string, opts?: Record<string, string>): C
     }
     return true
   }
-}
-
-/** Le champ de fusion sélectionné, s'il y en a un. */
-export function selectedMergeField(state: EditorState): { node: PMNode; pos: number } | null {
-  const sel = state.selection
-  return sel instanceof NodeSelection && sel.node.type === n.mergefield ? { node: sel.node, pos: sel.from } : null
 }

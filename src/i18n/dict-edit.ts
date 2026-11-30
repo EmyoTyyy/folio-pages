@@ -15,7 +15,6 @@ export const EDIT_DICT = {
   'number.decimal': { fr: ',', en: '.' },
   'key.shift': { fr: 'Maj', en: 'Shift' },
   'key.enter': { fr: 'Entrée', en: 'Enter' },
-  'key.wheel': { fr: 'molette', en: 'wheel' },
 
   // --- menus
   'menu.insert': { fr: 'Insertion', en: 'Insert' },
@@ -298,8 +297,6 @@ export const EDIT_DICT = {
   'figure.captionPlaceholder': { fr: 'Légende…', en: 'Caption…' },
   'image.tooLarge': { fr: 'Cette image est trop lourde (40 Mo au plus).', en: 'This picture is too large (40 MB at most).' },
   'image.unreadable': { fr: 'Cette image n’a pas pu être lue.', en: 'This picture could not be read.' },
-  'image.width': { fr: 'Largeur (points)', en: 'Width (points)' },
-  'image.widthShort': { fr: 'Largeur', en: 'Width' },
   'image.resetSize': { fr: 'Taille d’origine', en: 'Original size' },
   'image.fullWidth': { fr: 'Pleine largeur', en: 'Full width' },
   'image.wrap.none': { fr: 'Haut et bas (seule sur sa ligne)', en: 'Top and bottom (on its own line)' },
@@ -325,7 +322,6 @@ export const EDIT_DICT = {
   'image.rotateRight': { fr: 'Faire pivoter à droite', en: 'Rotate right' },
   'image.flipH': { fr: 'Retourner horizontalement', en: 'Flip horizontally' },
   'image.flipV': { fr: 'Retourner verticalement', en: 'Flip vertically' },
-  'image.border': { fr: 'Bordure', en: 'Border' },
   'image.style': { fr: 'Style', en: 'Style' },
   'image.alt': { fr: 'Texte de remplacement', en: 'Alternative text' },
   'image.altHelp': {
@@ -477,9 +473,6 @@ export const EDIT_DICT = {
   'find.position': { fr: '{i} sur {n}', en: '{i} of {n}' },
 
   // --- statistiques
-  'stats.document': { fr: 'Document', en: 'Document' },
-  'stats.selection': { fr: 'Sélection', en: 'Selection' },
-  'stats.words': { fr: 'Mots', en: 'Words' },
   'stats.chars': { fr: 'Caractères (espaces compris)', en: 'Characters (with spaces)' },
   'stats.charsNoSpaces': { fr: 'Caractères (sans les espaces)', en: 'Characters (no spaces)' },
   'stats.paragraphs': { fr: 'Paragraphes', en: 'Paragraphs' },
@@ -494,37 +487,4 @@ export const EDIT_DICT = {
   },
 
   // --- raccourcis
-  'shortcuts.text': { fr: 'Texte', en: 'Text' },
-  'shortcuts.paragraph': { fr: 'Paragraphes', en: 'Paragraphs' },
-  'shortcuts.editing': { fr: 'Édition', en: 'Editing' },
-  'shortcuts.headings': { fr: 'Titre 1 à 6', en: 'Heading 1 to 6' },
-  'shortcuts.align': { fr: 'Aligner à gauche, centrer, à droite, justifier', en: 'Align left, centre, right, justify' },
-  'shortcuts.listLevel': { fr: 'Niveau de liste suivant ou précédent (ou cellule suivante)', en: 'Next or previous list level (or next cell)' },
-  'shortcuts.lineBreak': { fr: 'Retour à la ligne dans le paragraphe', en: 'Line break inside the paragraph' },
-  'shortcuts.zoomReset': { fr: 'Zoom à 100 %', en: 'Zoom to 100%' },
-  'shortcuts.tips': { fr: 'Astuces', en: 'Tips' },
-  'tips.markdown': {
-    fr: 'Markdown à la frappe : « # » puis espace pour un titre, « - » pour une liste, « 1. » pour une liste numérotée, **gras**, *italique*, `code`, ~~barré~~, « > » pour une citation, « ``` » pour du code, « --- » pour une ligne.',
-    en: 'Markdown while typing: “#” then space for a heading, “-” for a list, “1.” for a numbered list, **bold**, *italic*, `code`, ~~strike~~, “>” for a quote, “```” for code, “---” for a line.',
-  },
-  'tips.fields': {
-    fr: 'Champs : tapez {{page}}, {{pages}}, {{titre}}, {{auteur}} ou {{date:JJ/MM/AAAA}} ; ils sont calculés à l’affichage.',
-    en: 'Fields: type {{page}}, {{pages}}, {{title}}, {{author}} or {{date:DD/MM/YYYY}}; they are computed when shown.',
-  },
-  'tips.escape': {
-    fr: 'Pour écrire un marqueur tel quel, tapez une barre oblique inverse avant : \\*mot* reste *mot*. Retour arrière juste après une conversion la défait.',
-    en: 'To type a marker as is, put a backslash before it: \\*word* stays *word*. Backspace right after a conversion undoes it.',
-  },
-  'tips.styles': {
-    fr: 'Préférez les styles (Titre 1, Citation…) à la mise en forme directe : la table des matières et la navigation s’en servent, et un changement de style change tout le document.',
-    en: 'Prefer styles (Heading 1, Quote…) to direct formatting: the table of contents and navigation use them, and changing a style changes the whole document.',
-  },
-  'tips.images': {
-    fr: 'Collez ou déposez une image directement dans la page. Les photos sont réduites à 2560 pixels ; les captures d’écran restent sans perte.',
-    en: 'Paste or drop a picture straight onto the page. Photos are reduced to 2560 pixels; screenshots stay lossless.',
-  },
-  'tips.ai': {
-    fr: 'Envoyez le fichier à une IA avec une consigne en une phrase : elle remplit le document et vous rend un fichier prêt à ouvrir.',
-    en: 'Send the file to an AI with a one-sentence request: it fills in the document and gives you back a file ready to open.',
-  },
 } as const satisfies Record<string, Row>

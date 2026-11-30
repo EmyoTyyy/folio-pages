@@ -308,15 +308,6 @@ export function watermarkDialog(app: FolioApp): void {
   })
 }
 
-// --- définir par défaut ------------------------------------------------------------
-
-/** Ce que « Définir par défaut » garde pour les nouveaux documents. */
-export interface DefaultDesign {
-  theme: unknown
-  styles: unknown
-  page: unknown
-}
-
 export function setAsDefault(app: FolioApp): Ctl {
   return button({
     id: 'set-default',

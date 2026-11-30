@@ -8,7 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spliceDocBlock } from '../../src/file/shell'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-export const BLANK = join(root, 'dist', 'folio-pages.html')
+// FOLIO_BLANK : un autre fichier construit (build de travail, voir FOLIO_OUT dans scripts/build-single.mjs).
+export const BLANK = process.env.FOLIO_BLANK ? join(root, process.env.FOLIO_BLANK) : join(root, 'dist', 'folio-pages.html')
 export const blankHtml = () => readFileSync(BLANK, 'utf8')
 
 /** Écrit un fichier de test (l'application vide, éventuellement remplie) et renvoie son adresse. */
@@ -51,7 +52,15 @@ export function watchNetwork(page: Page) {
   return { remote, check: () => expect(remote).toEqual([]) }
 }
 
+const catching = new WeakSet<Page>()
+
 export async function openApp(page: Page, url: string): Promise<void> {
+  // Playwright n'intercepte les sélecteurs de fichiers qu'une fois un écouteur posé, et la pose
+  // n'est pas immédiate : posée ici, dès l'ouverture, elle est prête quand un test ouvre un fichier.
+  if (!catching.has(page)) {
+    catching.add(page)
+    page.on('filechooser', () => undefined)
+  }
   await page.goto(url)
   await page.waitForFunction(() => !!(window as any).folio)
 }
@@ -317,6 +326,38 @@ export function circlePng(size: number, rgb: [number, number, number] = [30, 107
     rows.push(row)
   }
   return Buffer.concat([solid.subarray(0, 8), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))])
+}
+
+/** Un logo sur fond blanc uni (PNG RVB, sans transparence) : un disque coloré au milieu. */
+export function logoPng(size: number, rgb: [number, number, number] = [200, 40, 40]): Buffer {
+  const base = makePng(size, size, [255, 255, 255])
+  // On refait l'IDAT : fond blanc, disque de couleur.
+  const rows: Buffer[] = []
+  const r = size / 2
+  for (let y = 0; y < size; y++) {
+    const row = Buffer.alloc(1 + size * 3, 255)
+    row[0] = 0
+    for (let x = 0; x < size; x++) if ((x + 0.5 - r) ** 2 + (y + 0.5 - r) ** 2 <= (r * 0.6) ** 2) row.set(rgb, 1 + x * 3)
+    rows.push(row)
+  }
+  const idat = deflateSync(Buffer.concat(rows))
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    return c >>> 0
+  })
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const len = Buffer.alloc(4)
+  len.writeUInt32BE(idat.length)
+  const td = Buffer.concat([Buffer.from('IDAT', 'ascii'), idat])
+  const c = Buffer.alloc(4)
+  c.writeUInt32BE(crc(td))
+  // Signature (8) + IHDR (25) de makePng, puis notre IDAT et IEND.
+  return Buffer.concat([base.subarray(0, 33), len, td, c, base.subarray(base.length - 12)])
 }
 
 export function pngDataUri(w: number, h: number, rgb?: [number, number, number]): string {

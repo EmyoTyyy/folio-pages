@@ -191,7 +191,7 @@ export class FolioApp {
   /** Modifier une disposition d'images (double-clic, Entrée) : branché par l'interface. */
   editPictures: ((pos: number) => void) | null = null
   /** Écrire dans une forme (l'interface ouvre un petit éditeur dans `host`). */
-  editShapeText: ((pos: number, host: HTMLElement, first?: string) => void) | null = null
+  editShapeText: ((pos: number, host: HTMLElement, first?: string, view?: EditorView) => void) | null = null
   /** Modifier une formule (l'interface ouvre l'éditeur d'équation). */
   editMath: ((view: EditorView, pos: number) => void) | null = null
   /** Branchements des équations, partagés avec les éditeurs secondaires. */

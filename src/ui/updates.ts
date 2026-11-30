@@ -10,8 +10,11 @@ import { openDialog, toast } from './dialog'
 import { h } from './dom'
 import { carryPacks } from './packs'
 import { openedFileName } from '../file/save'
+import { openExternal } from './panels'
 
 const SEEN_KEY = 'folio-pages:seen-version'
+/** L'historique des notes de version (le fichier ne garde que celles de sa version). */
+const HISTORY_URL = 'https://emyotyyy.github.io/folio-pages/release-notes.html'
 /** Dernière version annoncée par une bulle : une seule fois par version, pas à chaque ouverture. */
 const NOTIFIED_KEY = 'folio-pages:update-notified'
 
@@ -85,13 +88,18 @@ function notesList(notes: string[]): HTMLElement {
   return h('ul', { class: 'fp-tips' }, ...notes.map((n) => h('li', {}, n)))
 }
 
-/** Aide → Nouveautés : les notes de cette version. */
+/** Aide → Nouveautés : les notes de cette version ; l'historique est sur le site. */
 export function whatsNewDialog(): void {
-  const entries = Object.entries(RELEASE_NOTES).sort((a, b) => compareVersions(b[0], a[0]))
+  const notes = RELEASE_NOTES[APP_VERSION] ?? Object.values(RELEASE_NOTES)[0] ?? { fr: [], en: [] }
+  const history = h('a', { href: HISTORY_URL, 'data-field': 'history' }, t('update.history'))
+  history.addEventListener('click', (e) => {
+    e.preventDefault()
+    openExternal(HISTORY_URL)
+  })
   openDialog({
     name: 'whats-new',
     title: t('update.whatsNewTitle', { version: APP_VERSION }),
-    body: entries.slice(0, 3).flatMap(([v, n]) => [h('h3', { class: 'fp-form__title' }, t('update.versionLabel', { version: v })), notesList(lang() === 'fr' ? n.fr : n.en)]),
+    body: [notesList(lang() === 'fr' ? notes.fr : notes.en), h('p', { class: 'fp-form__hint' }, history)],
     actions: [{ label: t('action.close'), value: 'close', primary: true }],
   })
 }

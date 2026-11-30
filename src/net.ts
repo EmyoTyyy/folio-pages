@@ -27,11 +27,6 @@ export function setOffline(on: boolean): void {
   for (const fn of listeners) fn(on)
 }
 
-export function onOfflineChange(fn: (offline: boolean) => void): () => void {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
-}
-
 /** Une adresse du web (et pas un lien de courriel, de téléphone ou interne). */
 export const isWebUrl = (href: string): boolean => /^https?:\/\//i.test(href.trim())
 

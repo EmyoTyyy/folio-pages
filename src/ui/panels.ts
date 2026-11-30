@@ -3,6 +3,8 @@
 // spéciaux, date et heure, tableau, image (rognage, texte de remplacement,
 // compression), statistiques, raccourcis, zoom, presse-papiers.
 
+import { wrapAttrs } from '../format/picture'
+import { exportDoc } from './exportprep'
 import { openUrl } from '../net'
 import { askScope, runScoped } from './docscope'
 import { anchorSlug, docLink } from '../format/documents'
@@ -1276,6 +1278,20 @@ export function altTextDialog(app: FolioApp): void {
  * l'image elle-même. Une image tournée ou retournée passe par la fenêtre
  * « Taille et rognage » (les poignées y seraient trompeuses).
  */
+/** Modifier les points d'habillage de l'image sélectionnée (elle passe en habillage rapproché si besoin). */
+export function startWrapEdit(app: FolioApp): void {
+  const fig = figureAt(app.state)
+  if (!fig || app.reading) return
+  const a = fig.node.attrs
+  if (a.wrap !== 'tight' && a.wrap !== 'through') app.run(setFigureAttrs(wrapAttrs('tight', a.align as string)))
+  // Après le nouveau rendu de la figure (habillage changé).
+  requestAnimationFrame(() => {
+    const f = figureAt(app.state)
+    const dom = f ? (app.view.nodeDOM(f.pos) as HTMLElement | null) : null
+    dom?.dispatchEvent(new CustomEvent('fp-wrap-edit'))
+  })
+}
+
 export function startCrop(app: FolioApp): void {
   const fig = figureAt(app.state)
   if (!fig) return
@@ -2129,7 +2145,7 @@ export async function docxFile(app: FolioApp): Promise<{ name: string; res: { by
   }
   const name = app.exportFileName().replace(/\.html?$/i, '') + '.docx'
   const info = app.pagesInfo
-  const res = await mod.exportDocx(app.getDoc(), {
+  const res = await mod.exportDocx(await exportDoc(app, true), {
     filename: name,
     locale: lang(),
     pages: info?.pages() ?? 1,

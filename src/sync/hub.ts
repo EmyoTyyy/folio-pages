@@ -14,9 +14,6 @@ import { Step } from 'prosemirror-transform'
 import type { EditorView } from 'prosemirror-view'
 import { schema } from '../editor/schema'
 
-/** Marque des transactions venues d'une autre vue (posée par prosemirror-collab). */
-export const isRemote = (tr: { getMeta(key: string): unknown }): boolean => !!tr.getMeta('collab$')
-
 /** Préfixe des messages entre fenêtres. */
 export const SYNC_TAG = 'folio-pages-sync'
 

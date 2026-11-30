@@ -38,7 +38,7 @@ import * as SN from './snippets'
 import * as GL from './glossary'
 import * as PR from './privacy'
 import { installTypewriter } from './typewriter'
-import { autoSaveOn, installAutoSave, toggleAutoSave } from './autosave'
+import { autoSaveWanted, installAutoSave, toggleAutoSave } from './autosave'
 import { installLongSentences, statusWords } from './stats'
 import { printDialog } from './print'
 import { exportPdfUi } from './pdf'
@@ -140,7 +140,7 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
         { id: 'open-recent', label: t('open.recent'), run: () => void P.recentFilesDialog(app) },
         { separator: true },
         { id: 'save', label: t('menu.save'), shortcut: shortcut('S'), run: () => void app.save() },
-        { id: 'autosave', label: t('autosave.menu'), checked: autoSaveOn(app), run: () => void toggleAutoSave(app) },
+        { id: 'autosave', label: t('autosave.menu'), checked: autoSaveWanted(app), run: () => void toggleAutoSave(app) },
         { id: 'save-copy', label: t('saveAs.copy'), run: () => void app.saveVariant('copy') },
         { id: 'save-new', label: t('saveAs.new'), run: () => void app.saveVariant('new') },
         { id: 'save-template', label: t('saveAs.template'), run: () => void app.saveVariant('template') },
@@ -768,7 +768,7 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
   app.editChart = (pos) => CHART.editChartAt(app, pos)
   app.editDiagram = (pos) => DIAG.editDiagramAt(app, pos)
   app.editPictures = (pos) => PLAY.editPicturesAt(app, pos)
-  app.editShapeText = (pos, host, first) => SHP.editShapeText(app, pos, host, first)
+  app.editShapeText = (pos, host, first, view) => SHP.editShapeText(app, pos, host, first, view)
   void SN.loadSnippets()
   installContextMenu(app)
   installTooltips()

@@ -161,6 +161,9 @@ test('sans File System Access : le sélecteur classique ; un fichier déposé s�
     delete (window as any).showSaveFilePicker
   })
   await openEditor(page, makeFile(info, 'courant.html', JSON.parse(doc('courant-0001', 'Courant', 'Texte courant.'))).url)
+  // Le curseur dans le texte d'abord : Ctrl+O vient de l'éditeur, comme pour quelqu'un qui tape.
+  await editor(page).click()
+  await expect(editor(page)).toBeFocused()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(`${mod}+o`)])
   await chooser.setFiles({ name: 'rapport.html', mimeType: 'text/html', buffer: Buffer.from(folioFile(doc('rapport-0001', 'Rapport', 'Contenu.'))) })
   await expect.poll(async () => (await docJson(page)).id).toBe('rapport-0001')

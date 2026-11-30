@@ -40,6 +40,8 @@ export class DocsPane {
   private collapsed = new Set<string>()
   private collapsedFor = ''
   private dragRef: string | null = null
+  /** Le bouton d'ajout sous le pointeur (ou qui a le focus) : l'arbre redessiné garde le trait « ici ». */
+  private pointing: HTMLElement | null = null
   private drop: Drop | null = null
 
   constructor(private app: FolioApp) {
@@ -49,12 +51,30 @@ export class DocsPane {
     const actions = h(
       'div',
       { class: 'fp-docs__actions' },
-      btn('fp-doc-add', t('docs.add'), I.docAdd, () => this.newDocument()),
-      btn('fp-folder-add', t('tree.addFolder'), I.folderAdd, () => this.newFolder()),
-      btn('fp-doc-import', t('tree.addFiles'), I.fileImport, () => void this.pickFiles()),
+      btn('fp-doc-add', t('docs.add'), I.docAdd, () => this.newDocument(this.besidePlace())),
+      btn('fp-folder-add', t('tree.addFolder'), I.folderAdd, () => this.newFolder(this.besidePlace())),
+      btn('fp-doc-import', t('tree.addFiles'), I.fileImport, () => void this.pickFiles(this.besidePlace())),
       btn('fp-tree-collapse', t('tree.collapseAll'), I.collapseAll, () => this.collapseAll()),
       btn('fp-docs-close', t('action.close'), ICONS.close, () => this.toggle(false)),
     )
+    // Survoler (ou atteindre au clavier) un bouton d'ajout montre où l'élément ira.
+    // (Le trait reste tant que le pointeur ou le focus est sur le bouton, même si l'arbre se redessine.)
+    for (const b of Array.from(actions.querySelectorAll<HTMLElement>('#fp-doc-add, #fp-folder-add, #fp-doc-import'))) {
+      const show = () => {
+        this.pointing = b
+        this.showWhere()
+      }
+      const hide = () => {
+        if (this.pointing !== b) return
+        this.pointing = null
+        this.showDrop(null)
+      }
+      b.addEventListener('pointerenter', show)
+      b.addEventListener('pointermove', () => this.pointing !== b && show())
+      b.addEventListener('focus', show)
+      b.addEventListener('pointerleave', hide)
+      b.addEventListener('blur', () => b.matches(':hover') || hide())
+    }
     this.tree = h('div', { class: 'fp-docs__tree', role: 'tree', 'aria-label': t('docs.tabs') })
     this.el = h('aside', { class: 'fp-nav fp-docs', id: 'fp-docs', 'aria-label': t('tree.title') }, h('div', { class: 'fp-nav__head' }, h('h2', { class: 'fp-nav__title' }, t('tree.title')), actions), this.tree)
     this.el.hidden = !this.wanted()
@@ -249,6 +269,7 @@ export class DocsPane {
     const focusRef = refs.includes(current) ? current : (refs.find((r) => r === this.app.activeKey) ?? refs[0])
     this.tree.replaceChildren(...rows.map((r) => this.row(r, refOf(r.node) === focusRef)))
     if (focused && !this.renaming) this.rowOf(focusRef)?.focus()
+    if (this.pointing?.isConnected && !this.renaming) this.showWhere()
   }
 
   private row(r: Row, tabbable: boolean): HTMLElement {
@@ -357,6 +378,36 @@ export class DocsPane {
     const target = ref ?? this.app.activeKey
     if (target && this.isFolder(target)) return { parent: target, index: Infinity }
     return this.app.placeAfter(target && this.app.indexOf(target) >= 0 ? target : this.app.activeKey)
+  }
+
+  /**
+   * Les boutons du volet : au même niveau que l'élément choisi, juste après lui (un dossier
+   * choisi ne reçoit pas le nouveau dedans : on peut créer plusieurs dossiers à la suite).
+   * Dans un dossier : son menu (clic droit), ou en glissant.
+   */
+  private besidePlace(): TreePlace {
+    const target = this.selected ?? this.app.activeKey
+    return this.app.placeAfter(target && (this.isFolder(target) || this.app.indexOf(target) >= 0) ? target : this.app.activeKey)
+  }
+
+  /** Montre où ira un nouvel élément : un trait sous le dernier élément visible de ce qui le précède. */
+  private showWhere(): void {
+    const place = this.besidePlace()
+    const list = place.parent ? ((this.find(place.parent) as Extract<TreeView, { kind: 'folder' }> | null)?.children ?? []) : this.app.docTree
+    const before = Number.isFinite(place.index) ? list[place.index - 1] : list[list.length - 1]
+    if (!before) {
+      const parentRow = place.parent ? this.rowOf(place.parent) : null
+      this.showDrop(parentRow ? { place, row: parentRow, how: 'inside' } : { place, row: null, how: 'end' })
+      return
+    }
+    // Le dernier rang affiché de cet élément (un dossier ouvert : son dernier descendant visible).
+    const rows = [...this.tree.querySelectorAll<HTMLElement>('.fp-tree__row')]
+    const at = rows.findIndex((r) => r.dataset.node === refOf(before))
+    if (at < 0) return this.showDrop(null)
+    const level = Number(rows[at].getAttribute('aria-level'))
+    let last = at
+    while (last + 1 < rows.length && Number(rows[last + 1].getAttribute('aria-level')) > level) last++
+    this.showDrop({ place, row: rows[last], how: 'after' })
   }
 
   private isFolder(ref: string): boolean {

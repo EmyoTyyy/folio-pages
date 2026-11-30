@@ -84,7 +84,7 @@ describe('formes : le format', () => {
     expect(r.report.issues.some((i) => i.kind === 'ignored' && /shape/.test(i.path))).toBe(true)
   })
 
-  it('identifiants uniques ; pas de forme dans un en-tête, une note ou une autre forme', () => {
+  it('identifiants uniques ; une forme dans un en-tête (0.19), mais pas dans une note ni dans une autre forme', () => {
     const r = loadDocument(
       {
         format: 'folio/doc',
@@ -99,9 +99,12 @@ describe('formes : le format', () => {
     const sh = shapesOf(r.doc.blocks[0])
     expect(sh.map((s) => s.id)).toEqual(['a', expect.stringMatching(/^shape\d+$/), expect.anything()])
     expect(new Set(sh.map((s) => s.id)).size).toBe(3)
-    expect(JSON.stringify(r.doc.headers)).not.toContain('"shape"')
+    // L'en-tête garde sa forme (un logo, un bandeau), avec un identifiant qui n'est pas celui d'une autre.
+    const head = (r.doc.headers.default[0] as { content: { type?: string; id?: string }[] }).content.filter((x) => x.type === 'shape')
+    expect(head).toHaveLength(1)
+    expect(sh.map((s) => s.id)).not.toContain(head[0].id)
     expect(JSON.stringify(sh[2].blocks)).not.toContain('"shape"')
-    expect(r.report.issues.filter((i) => i.code === 'note-flattened' && i.detail === 'shape').length).toBe(3)
+    expect(r.report.issues.filter((i) => i.code === 'note-flattened' && i.detail === 'shape').length).toBe(2)
   })
 
   it('JSON compact (valeurs par défaut omises), éditeur : aller-retour exact ; schéma JSON', () => {

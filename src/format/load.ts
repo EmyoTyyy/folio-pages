@@ -88,6 +88,9 @@ export function loadDocument(input: unknown, opts: LoadOptions = {}): LoadResult
   const doc = normalizeDoc(raw, report, now, opts.assets)
   if (more.length) {
     const subs: FolioDoc[] = []
+    // Les images déclarées au niveau du fichier (celles du premier document) servent aussi aux autres :
+    // une IA les met souvent là. Les ressources propres d'un document passent avant.
+    const shared = { ...(opts.assets ?? {}), ...(isPlainObject(raw.assets) ? (raw.assets as Record<string, string>) : {}) }
     more.forEach((d, i) => {
       if (!isPlainObject(d)) return
       if (Array.isArray(d.documents) && d.documents.length) report.ignore(`documents[${i}].documents`, 'invalid-value', 'documents')
@@ -97,7 +100,7 @@ export function loadDocument(input: unknown, opts: LoadOptions = {}): LoadResult
       // Le format est celui du fichier : pas d'avertissement s'il n'est pas répété.
       d.format ??= raw.format
       d.version ??= raw.version
-      subs.push({ ...normalizeDoc(d, report, now, opts.assets), id: doc.id, template: false, readOnly: false })
+      subs.push({ ...normalizeDoc(d, report, now, shared), id: doc.id, template: false, readOnly: false })
     })
     if (subs.length) {
       doc.documents = subs

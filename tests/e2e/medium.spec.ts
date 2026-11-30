@@ -138,6 +138,8 @@ test.describe('rechercher dans les notes', () => {
       // (l'éditeur remet la sélection du clic peu après : on attend avant Ctrl+Début)
       await page.waitForTimeout(60)
       await page.keyboard.press(`${mod}+Home`)
+      // Le curseur déplacé par le navigateur arrive dans l'éditeur un instant après (selectionchange).
+      await page.waitForTimeout(80)
       await page.keyboard.press(`${mod}+f`)
       const find = page.locator('#fp-find-input')
       const count = page.locator('#fp-find-count')

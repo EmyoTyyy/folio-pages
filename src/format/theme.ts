@@ -142,9 +142,6 @@ export const BUILTIN_STYLES: Record<string, StyleDef> = {
 
 export const BUILTIN_STYLE_IDS = Object.keys(BUILTIN_STYLES)
 
-/** Styles qu'on applique à un paragraphe (les titres passent par `heading`). */
-export const PARAGRAPH_STYLE_IDS = ['normal', 'title', 'subtitle', 'caption'] as const
-
 export const isBuiltinStyle = (id: string): boolean => hasOwn(BUILTIN_STYLES, id)
 
 const STYLE_KEYS: (keyof StyleDef)[] = [

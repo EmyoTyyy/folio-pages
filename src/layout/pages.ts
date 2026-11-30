@@ -14,12 +14,12 @@
 //     tombe exactement sur une feuille de papier.
 
 import type { Node as PMNode } from 'prosemirror-model'
-import { Plugin, PluginKey, TextSelection, type EditorState } from 'prosemirror-state'
+import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
 import { collectNotes, noteLabels, type NoteRef } from '../editor/notes'
 import { resolveStyle } from '../format/theme'
 import type { NoteSettings, PageSetup, StyleDef } from '../format/types'
-import { paginate, type Box, type Line } from './paginate'
+import { CARRY_SLACK, paginate, type Box, type Line } from './paginate'
 import { displayScale } from './scale'
 
 /** Événement envoyé par la feuille après chaque mise en page. */
@@ -88,9 +88,11 @@ export interface NotesLayout {
   foot: number[][]
   /** Zones de notes de fin : page, haut de la zone (px depuis le haut de la feuille), notes. */
   end: { page: number; top: number; items: number[] }[]
+  /** Notes de bas de page coupées : la note `index` commence sur `page` (sa première partie : `first` px) et continue sur la suivante. */
+  splits: { index: number; page: number; first: number }[]
 }
 
-export const emptyNotesLayout = (): NotesLayout => ({ refs: [], labels: [], heights: [], foot: [], end: [] })
+export const emptyNotesLayout = (): NotesLayout => ({ refs: [], labels: [], heights: [], foot: [], end: [], splits: [] })
 
 /** Ce que le contrôleur doit savoir de chaque section pour numéroter les pages. */
 export interface SectionInfo {
@@ -618,7 +620,10 @@ export class Paginator {
       const pages: PageInfo[] = [{ pos: 0, section: 0, number: first }]
       const repeats: RepeatedHeader[] = []
       let section = 0
+      // Notes coupées : la page qui se termine, la hauteur de la suite.
+      const carries: { page: number; carry: number }[] = []
       for (const b of breaks) {
+        if (b.carry) carries.push({ page: pages.length - 1, carry: b.carry })
         const box = boxes[b.box] as MBox
         let s: Spacer
         if (b.line > 0 && box.textPos !== undefined && box.textNode) {
@@ -666,7 +671,7 @@ export class Paginator {
       // Les pages ne sont publiées qu'une fois complètes (l'interface lit leur nombre à tout moment).
       this.pages = pages
       this.repeats = repeats
-      this.notes = this.placeNotes(refs, labels, heights, frame)
+      this.notes = this.placeNotes(refs, labels, heights, frame, carries)
       this.host.onPages(this.pages, g, this.notes)
       scroller.scrollTop = scrollTop
       // Le texte a pu bouger (pages ajoutées) : ce qui suit la ligne du curseur se recale.
@@ -729,19 +734,30 @@ export class Paginator {
   }
 
   /** Notes de bas de page de chaque page ; notes de fin à la suite du texte. */
-  private placeNotes(refs: NoteRef[], labels: string[], heights: number[], frame: Frame): NotesLayout {
-    const layout: NotesLayout = { refs, labels, heights, foot: this.pages.map(() => []), end: [] }
+  private placeNotes(refs: NoteRef[], labels: string[], heights: number[], frame: Frame, carries: { page: number; carry: number }[] = []): NotesLayout {
+    const layout: NotesLayout = { refs, labels, heights, foot: this.pages.map(() => []), end: [], splits: [] }
     if (!refs.length) return layout
     const ends: number[] = []
     refs.forEach((r, i) => {
       if (r.kind === 'foot') layout.foot[this.pageIndexAt(r.pos)].push(i)
       else ends.push(i)
     })
+    // La note coupée : la dernière de la page (son appel est sur la dernière ligne qui y tient).
+    for (const c of carries) {
+      const list = layout.foot[c.page] ?? []
+      const index = list[list.length - 1]
+      if (index === undefined || !layout.foot[c.page + 1]) continue
+      // La première partie : la place laissée sur la page (la suite en a gardé un peu plus, voir CARRY_SLACK).
+      layout.splits.push({ index, page: c.page, first: Math.max(0, heights[index] - c.carry + CARRY_SLACK) })
+    }
     if (!ends.length) return layout
     const gk = (k: number) => this.geometryOf(this.pages[Math.min(k, this.pages.length - 1)]?.section ?? 0)
     const footZone = (k: number) => {
       const list = layout.foot[k] ?? []
-      return list.length ? list.reduce((s, i) => s + heights[i], NOTE_SEP) : 0
+      const cut = layout.splits.find((x) => x.page === k)
+      const cont = layout.splits.find((x) => x.page === k - 1)
+      const h = list.reduce((s, i) => s + (cut && cut.index === i ? cut.first : heights[i]), 0) + (cont ? heights[cont.index] - cont.first + CARRY_SLACK : 0)
+      return h ? h + NOTE_SEP : 0
     }
     // Bas du texte sur la dernière page.
     const last = this.pages.length - 1
@@ -808,5 +824,3 @@ export class Paginator {
     return lo
   }
 }
-
-export const paginationOf = (state: EditorState): PaginationState | undefined => paginationKey.getState(state)

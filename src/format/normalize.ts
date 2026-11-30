@@ -9,7 +9,7 @@
 import { CHART_LIMITS, chartFromRows, parseNumber } from './chart'
 import { DIAGRAM_COLORS, DIAGRAM_KINDS, DIAGRAM_LIMITS, itemsFromText } from './diagram'
 import { picturesFrom } from './pictures'
-import { SHAPE_ID, SHAPE_KINDS, SHAPE_LIMITS, isLineKind, shapeDefaults } from './shapes'
+import { CLIP_KINDS, SHAPE_ID, SHAPE_KINDS, SHAPE_LIMITS, isLineKind, shapeDefaults } from './shapes'
 import { parseColor, parseHighlight } from './color'
 import { cleanAdjust } from './picture'
 import { pathOf, Report } from './dsl'
@@ -350,6 +350,8 @@ function shapeFrom(o: Raw, ctx: Ctx, path: string, depth = 0): ShapeInline | nul
   if (o.flip === 'h' || o.flip === 'v' || o.flip === 'hv') out.flip = o.flip
   out.wrap = (SHAPE_WRAPS as readonly string[]).includes(o.wrap as string) ? (o.wrap as ShapeInline['wrap']) : d.wrap
   if (typeof o.z === 'number' && Number.isFinite(o.z)) out.z = Math.round(o.z)
+  // Position fixe sur la page : seulement pour une forme hors du texte, pas dans un groupe.
+  if (o.fixed === true && !depth && out.wrap !== 'inline') out.fixed = true
   if (kind === 'group') {
     const kids: ShapeInline[] = []
     if (depth < SHAPE_LIMITS.depth && Array.isArray(o.children)) {
@@ -385,6 +387,7 @@ function shapeFrom(o: Raw, ctx: Ctx, path: string, depth = 0): ShapeInline | nul
     const adjust = cleanAdjust(o.adjust, parseColor)
     if (adjust) out.adjust = adjust
     if (o.shadow === true) out.shadow = true
+    if (typeof o.clip === 'string' && CLIP_KINDS.includes(o.clip) && o.clip !== 'rect') out.clip = o.clip
   } else {
     const paint = (v: unknown, def: string) => (typeof v === 'string' ? (v.trim().toLowerCase() === 'none' ? 'none' : (parseColor(v) ?? def)) : def)
     const line = isLineKind(kind)
@@ -793,8 +796,22 @@ function imageFromParts(src: string, b: Partial<BlockOf<'image'>> & Raw, path: s
   if (border) img.border = border
   const adjust = cleanAdjust(b.adjust, parseColor)
   if (adjust) img.adjust = adjust
+  const points = wrapPoints(b.wrapPoints)
+  if (points && (img.wrap === 'tight' || img.wrap === 'through')) img.wrapPoints = points
   ctx.done.add(img)
   return img
+}
+
+/** Points d'habillage : au moins trois points [x, y] valides (0 à 1, un peu au-delà permis), arrondis. */
+export function wrapPoints(raw: unknown): [number, number][] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: [number, number][] = []
+  for (const p of raw.slice(0, 200)) {
+    if (!Array.isArray(p) || p.length !== 2 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) continue
+    const [x, y] = (p as number[]).map((v) => Math.round(Math.min(1.5, Math.max(-0.5, v)) * 1000) / 1000)
+    out.push([x, y])
+  }
+  return out.length >= 3 ? out : undefined
 }
 
 function normalizeCrop(raw: unknown): Crop | undefined {
@@ -1020,7 +1037,7 @@ function normalizeHeaders(raw: Raw | undefined, path: string, ctx: Ctx): HeaderS
   for (const k of ['default', 'first', 'even'] as const) {
     if (Array.isArray(raw[k]))
       out[k] = stripNotesDeep(
-        fixImagesDeep(flattenForCell(normalizeBlocks(raw[k] as unknown[], `${path}.${k}`, { ...ctx, nested: true, noComments: true, noShapes: true }), `${path}.${k}`, ctx), `${path}.${k}`, ctx),
+        fixImagesDeep(flattenForCell(normalizeBlocks(raw[k] as unknown[], `${path}.${k}`, { ...ctx, nested: true, noComments: true }), `${path}.${k}`, ctx), `${path}.${k}`, ctx),
         `${path}.${k}`,
         ctx,
       )

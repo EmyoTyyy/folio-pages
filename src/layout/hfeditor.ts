@@ -7,7 +7,9 @@ import { history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { EditorState, Plugin, TextSelection } from 'prosemirror-state'
 import { finalSlice } from '../editor/paste'
-import { EditorView } from 'prosemirror-view'
+import { EditorView, type Decoration } from 'prosemirror-view'
+import type { Node as PMNode } from 'prosemirror-model'
+import { ShapeView, markHeaderView, shapesPlugin } from '../editor/shapes'
 import type { FolioApp } from '../app'
 import { insertField, insertText, setAlign, toggleFlag } from '../editor/commands'
 import { blocksToPM, pmToBlocks } from '../editor/convert'
@@ -26,6 +28,7 @@ import { settings } from '../settings'
 export class HeaderFooterEditor {
   readonly view: EditorView
   private closed = false
+  private prevAlt: EditorView | null = null
 
   constructor(
     private app: FolioApp,
@@ -90,6 +93,7 @@ export class HeaderFooterEditor {
         mathPlugin({ ...app.mathHooks, context: () => mathContextOf(app.state) }),
         // Rechercher : les résultats d'une note ouverte par la barre de recherche.
         findPlugin(),
+        ...(kind === 'note' ? [] : [shapesPlugin(undefined)]),
         fieldsPlugin(() => ({
           ...app.fieldContext(),
           pageAt: () => 1,
@@ -116,12 +120,22 @@ export class HeaderFooterEditor {
             fetchImage: fetchImageAsDataUrl,
             zoom: () => settings().zoom,
           }),
+        // Formes et images libres d'un en-tête ou d'un pied de page (pas dans une note ni dans une forme).
+        ...(kind === 'note'
+          ? {}
+          : {
+              shape: (node: PMNode, view: EditorView, getPos: () => number | undefined, decorations: readonly Decoration[]) =>
+                new ShapeView(node, view, getPos, { editText: (pos, host, first) => app.editShapeText?.(pos, host, first, view), label: (d) => d.name || t('shape.hint') }, decorations),
+            }),
       },
       dispatchTransaction: (tr) => {
         this.view.updateState(this.view.state.apply(tr))
         app.notifyUi()
       },
     })
+    markHeaderView(this.view)
+    // Un éditeur dans un autre (le texte d'une forme d'en-tête) : on rendra la main au précédent.
+    this.prevAlt = app.alt
     app.alt = this.view
     this.view.focus()
     const end = TextSelection.atEnd(this.view.state.doc)
@@ -138,7 +152,7 @@ export class HeaderFooterEditor {
     const empty = blocks.length === 1 && blocks[0].type === 'paragraph' && !blocks[0].content.length
     const next = empty && !this.io.keepEmpty ? [] : blocks
     if (JSON.stringify(next) !== JSON.stringify(this.io.read())) this.io.write(next, assets)
-    if (this.app.alt === this.view) this.app.alt = null
+    if (this.app.alt === this.view) this.app.alt = this.prevAlt?.dom.isConnected ? this.prevAlt : null
     this.view.destroy()
     this.onClose()
     this.app.notifyUi()

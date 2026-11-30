@@ -69,6 +69,8 @@ test('un fichier rangé en dossiers : le volet s’ouvre, les onglets sont ceux 
   await expect(tabs(page).locator('[data-tab-close]')).toHaveCount(0)
   // Fermer les autres onglets.
   await row(page, 'Chapitre 1').click()
+  // (l'arbre se redessine à l'ouverture : on attend avant le clic suivant, comme on le ferait)
+  await expect(active(page)).toHaveText('Chapitre 1')
   await row(page, 'Introduction').click()
   await expect(tabs(page)).toHaveText(['Chapitre 2', 'Chapitre 1', 'Introduction'])
   await tabs(page).nth(1).click({ button: 'right' })
@@ -103,6 +105,17 @@ test('dossiers : créer, renommer, ranger en glissant, au clavier ; supprimer (e
   await name.press('Enter')
   await expect.poll(() => outline(page)).toEqual(['Introduction', 'Annexes', 'Chapitres', '  Chapitre 1', '  Chapitre 2', '  Brouillons', 'Annexe'])
   await expect(page.locator('#fp-status')).toHaveAttribute('data-state', 'dirty')
+  // Un deuxième à la suite : au même niveau, juste après (pas dedans) ; le volet montre d'abord où.
+  await page.locator('#fp-folder-add').hover()
+  await expect(row(page, 'Annexes')).toHaveClass(/is-drop-after/)
+  await page.locator('#fp-folder-add').click()
+  await name.fill('Divers')
+  await name.press('Enter')
+  await expect.poll(() => outline(page)).toEqual(['Introduction', 'Annexes', 'Divers', 'Chapitres', '  Chapitre 1', '  Chapitre 2', '  Brouillons', 'Annexe'])
+  await row(page, 'Divers').click({ button: 'right' })
+  await page.locator('[data-popover="doc-tree"] [data-tree-action="delete"]').click()
+  await page.locator('[data-dialog="folder-delete"] [data-action="delete"]').click()
+  await expect.poll(() => outline(page)).toEqual(['Introduction', 'Annexes', 'Chapitres', '  Chapitre 1', '  Chapitre 2', '  Brouillons', 'Annexe'])
 
   // Glisser « Annexe » dans le dossier « Annexes » (au milieu de la ligne : dedans).
   await row(page, 'Annexe').last().dragTo(row(page, 'Annexes'))
@@ -156,7 +169,7 @@ test('dossiers : créer, renommer, ranger en glissant, au clavier ; supprimer (e
   await page.locator('[data-dialog="folder-delete"] [data-action="delete"]').click()
   await expect.poll(() => outline(page)).toEqual(['Introduction', 'Annexes et notes'])
   await expect(active(page)).not.toHaveText(/chapitre/i)
-  await page.locator('.fp-toast__action', { hasText: 'Annuler' }).click()
+  await page.locator('.fp-toast__action', { hasText: 'Annuler' }).last().click()
   await expect.poll(() => outline(page)).toEqual(['Introduction', 'Annexes et notes', 'Chapitres', '  Chapitre 2', '  Premier chapitre', '  Brouillons', '    Plan du chapitre 3'])
   await row(page, 'Brouillons').click({ button: 'right' })
   await page.locator('[data-popover="doc-tree"] [data-tree-action="delete"]').click()

@@ -221,10 +221,3 @@ async function runKeys<T>(app: FolioApp, keys: string[], folder: { title: string
     return run()
   })
 }
-
-/** Demande la portée puis exécute ; null si l'on renonce. */
-export async function withScope<T>(app: FolioApp, run: () => Promise<T>, preset?: string[]): Promise<T | null> {
-  const scope = await askScope(app, preset)
-  if (!scope) return null
-  return runScoped(app, scope, run)
-}

@@ -28,8 +28,6 @@ const STRIP =
 
 let open: { close: () => void } | null = null
 
-export const isImmersive = (): boolean => open !== null
-
 const pick = <T extends readonly (string | number)[]>(list: T, v: unknown, def: T[number]): T[number] => ((list as readonly unknown[]).includes(v) ? (v as T[number]) : def)
 
 /** La copie lisible du document. */
@@ -228,8 +226,4 @@ export function openImmersive(app: FolioApp): void {
   // À l'endroit du curseur : le paragraphe correspondant de la copie, s'il se retrouve.
   scroller.focus({ preventScroll: true })
   app.notifyUi()
-}
-
-export function closeImmersive(): void {
-  open?.close()
 }

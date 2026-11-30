@@ -1018,7 +1018,7 @@ class Importer {
       return
     }
     // Une forme de Word (zone de texte, rectangle, flèche, groupe…) : une forme modifiable.
-    if (node.name === 'w:drawing' && (descendants(node, 'wps:wsp').length || descendants(node, 'wpg:wgp').length) && !s.ctx.note && !s.ctx.hf) {
+    if (node.name === 'w:drawing' && (descendants(node, 'wps:wsp').length || descendants(node, 'wpg:wgp').length) && !s.ctx.note) {
       const text = (box: XmlNode): unknown[] => {
         const saved = { fields: this.fields, active: this.activeComments, last: this.lastRun }
         this.fields = []
@@ -1101,6 +1101,11 @@ class Importer {
         if (refl) fx.reflection = Math.min(100, Math.max(10, Math.round((numOf(refl.attrs.endPos) ?? 100000) / 1000)))
         if (Object.keys(fx).length) img.adjust = { ...((img.adjust as object | undefined) ?? {}), ...fx }
       }
+      // Couleur transparente de Word (a:clrChange : de cette couleur vers la transparence).
+      const keyed = colorOf(attr(path(descendants(node, 'a:clrChange')[0], 'a:clrFrom', 'a:srgbClr'), 'val'))
+      if (keyed && /^#[0-9a-f]{6}$/i.test(keyed)) img.adjust = { ...((img.adjust as object | undefined) ?? {}), transparent: keyed }
+      // Rognée selon une forme : la géométrie de l'image n'est pas un rectangle.
+      const geom = descendants(node, 'pic:spPr')[0] ? path(descendants(node, 'pic:spPr')[0], 'a:prstGeom')?.attrs.prst : undefined
       // Hauteur donnée seulement si l'image est déformée par rapport à ses proportions (rognage compris).
       const nat = this.naturalSize.get(src)
       if (nat && cx && cy && cx > 0 && cy > 0) {
@@ -1111,9 +1116,10 @@ class Importer {
       }
       const anchor = descendants(node, 'wp:anchor')[0]
       // Placée à une position précise (et non alignée) : une image libre, comme une forme.
-      if (anchor && path(anchor, 'wp:positionH', 'wp:posOffset') && cx && cy && !s.ctx.note && !s.ctx.hf) {
+      if (anchor && path(anchor, 'wp:positionH', 'wp:posOffset') && cx && cy && !s.ctx.note) {
         const free: Raw = { type: 'shape', shape: 'picture', src, width: ptOfEmu(cx), height: ptOfEmu(cy) }
         for (const k of ['alt', 'crop', 'flip', 'adjust'] as const) if (img[k] !== undefined) free[k] = img[k]
+        if (geom && geom !== 'rect') free.clip = geom
         if (img.border) {
           free.line = img.border
           const lw = numOf(path(descendants(node, 'pic:spPr')[0], 'a:ln')?.attrs.w)
@@ -1136,6 +1142,16 @@ class Importer {
           if (side === 'center' || side === 'right') img.align = side
         } else if (child(anchor, 'wp:wrapTight') || child(anchor, 'wp:wrapThrough')) {
           img.wrap = child(anchor, 'wp:wrapTight') ? 'tight' : 'through'
+          // Un contour modifié à la main (edited="1") : ses points, de 0 à 1 de l'image.
+          const poly = path(child(anchor, 'wp:wrapTight') ?? child(anchor, 'wp:wrapThrough'), 'wp:wrapPolygon')
+          if (poly && (poly.attrs.edited === '1' || poly.attrs.edited === 'true')) {
+            const pts = (poly.children ?? [])
+              .filter((c: { name?: string }) => c.name === 'wp:start' || c.name === 'wp:lineTo')
+              .map((c: { attrs: Record<string, string> }) => [(numOf(c.attrs.x) ?? 0) / 21600, (numOf(c.attrs.y) ?? 0) / 21600] as [number, number])
+            const last = pts[pts.length - 1]
+            if (pts.length > 3 && last && last[0] === pts[0][0] && last[1] === pts[0][1]) pts.pop()
+            if (pts.length >= 3) img.wrapPoints = pts
+          }
           img.align = side === 'right' ? 'right' : 'left'
         } else if (child(anchor, 'wp:wrapSquare') && lr) img.wrap = side
         else if (side === 'center' || side === 'right') img.align = side

@@ -152,9 +152,12 @@ test('Atteindre (Ctrl+G) : page, titre suivant, signet ; Sélectionner le texte 
     await dlg.locator('[data-action="close"]').click()
     await expect(editor(page)).toBeFocused()
     await page.keyboard.type('§')
-    const b = await blocks(page)
-    const hit = b.find((x: { content?: { text?: string }[] }) => (x.content ?? []).some((r) => r.text?.includes('§')))
+    // La frappe arrive dans le document un instant après (l'éditeur lit le texte tapé).
+    const found = async () => (await blocks(page)).find((x: { content?: { text?: string }[] }) => (x.content ?? []).some((r) => r.text?.includes('§')))
+    await expect.poll(found).toBeTruthy()
+    const hit = await found()
     await page.keyboard.press('Backspace')
+    await expect.poll(found).toBeFalsy()
     return hit ? hit.content.map((r: { text?: string }) => r.text ?? '').join('').replace('§', '') : undefined
   }
   await page.keyboard.press(`${mod}+g`)

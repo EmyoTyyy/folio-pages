@@ -14,11 +14,6 @@ export function firstStrong(text: string): 'rtl' | 'ltr' | null {
   return null
 }
 
-/** Le texte contient-il une écriture de droite à gauche ? */
-export function hasRtl(text: string): boolean {
-  return RTL.test(text)
-}
-
 /** Texte brut des éléments en ligne (assez pour trouver le sens). */
 function textOf(items: readonly unknown[] | undefined): string {
   let out = ''

@@ -9,8 +9,9 @@ import { blocksToPM } from '../editor/convert'
 import { schema } from '../editor/schema'
 import { cssColor } from '../format/color'
 import { fieldValue, type FieldContext } from '../format/fields'
-import type { Block, FieldName, PageSetup, Watermark } from '../format/types'
+import type { Block, FieldName, PageSetup, ShapeInline, Theme, Watermark } from '../format/types'
 import { GAP, NOTE_SEP, type Geometry, type NotesLayout, type PageInfo } from './pages'
+import { staticShape } from '../editor/shapes'
 
 export type HeaderKind = 'headers' | 'footers'
 export type HeaderWhich = 'default' | 'first' | 'even'
@@ -42,6 +43,8 @@ export interface SheetsInput {
   watermark?: Watermark | null
   /** Feuille k : sa géométrie (sa section), son bord gauche et son haut (px, écarts non compris). Absent : toutes pareilles. */
   sheet?: (k: number) => { g: Geometry; left: number; top: number }
+  /** Thème du document (couleurs des formes des en-têtes et pieds de page). */
+  theme?: Theme
 }
 
 const serializer = () => DOMSerializer.fromSchema(schema)
@@ -119,6 +122,7 @@ export function drawSheets(layer: HTMLElement, overlay: HTMLElement, input: Shee
       overlay.append(zone)
     }
     if (input.notes) drawNotes(overlay, input.notes, k, top, g, ctx, sh.left)
+
     if (k < n - 1) {
       const mask = document.createElement('div')
       mask.className = 'fp-gap-mask'
@@ -126,6 +130,8 @@ export function drawSheets(layer: HTMLElement, overlay: HTMLElement, input: Shee
       overlay.append(mask)
     }
   }
+  // Les formes des en-têtes et pieds de page : à leur place sur la page (tout lire, puis tout dessiner).
+  if (input.theme) placeHeaderShapes(layer, overlay, input.theme)
 }
 
 /** Le filigrane d'une page : un texte en diagonale (ou à plat), ou une image, centré dans la zone de texte. */
@@ -161,6 +167,8 @@ export function watermarkElement(w: Watermark, g: Geometry): HTMLElement {
 
 /** Zones de notes d'une page : notes de bas de page (au bas du texte), notes de fin. */
 function drawNotes(overlay: HTMLElement, notes: NonNullable<SheetsInput['notes']>, k: number, top: string, g: Geometry, ctx: FieldContext, sheetLeft = 0): void {
+  const cut = notes.layout.splits?.find((x) => x.page === k)
+  const cont = notes.layout.splits?.find((x) => x.page === k - 1)
   const zone = (kind: 'foot' | 'end', items: number[], at: string) => {
     const el = document.createElement('div')
     el.className = `fp-hf fp-notes-zone fp-notes-zone--${kind}`
@@ -169,11 +177,103 @@ function drawNotes(overlay: HTMLElement, notes: NonNullable<SheetsInput['notes']
     el.style.left = `${(sheetLeft + g.left).toFixed(2)}px`
     el.style.width = `${g.contentWidth}px`
     el.style.paddingTop = `${NOTE_SEP}px`
-    for (const i of items) el.append(notes.render(i, ctx))
+    // La suite d'une note commencée à la page d'avant, en premier.
+    if (kind === 'foot' && cont) el.append(notePart(notes.render(cont.index, ctx), 'rest'))
+    for (const i of items) el.append(kind === 'foot' && cut?.index === i ? notePart(notes.render(i, ctx), 'first') : notes.render(i, ctx))
     overlay.append(el)
+    // Coupée entre deux lignes : la hauteur prévue, ramenée au bas de la dernière ligne qui tient.
+    for (const part of Array.from(el.querySelectorAll<HTMLElement>('.fp-note-part'))) {
+      const s = part.dataset.part === 'first' ? cut : cont
+      if (s) fitNotePart(part, s.first)
+    }
   }
   const foot = notes.layout.foot[k] ?? []
   // Le bas de la zone est le bas du texte : elle grandit vers le haut (pendant la modification).
-  if (foot.length) zone('foot', foot, `calc(${top} + ${(g.top + g.contentHeight).toFixed(2)}px)`)
+  if (foot.length || cont) zone('foot', foot, `calc(${top} + ${(g.top + g.contentHeight).toFixed(2)}px)`)
   for (const e of notes.layout.end) if (e.page === k) zone('end', e.items, `calc(${top} + ${e.top.toFixed(2)}px)`)
+}
+
+/** Une partie d'une note coupée : son début (en bas de sa page) ou sa suite (en bas de la suivante). */
+function notePart(note: HTMLElement, part: 'first' | 'rest'): HTMLElement {
+  const box = document.createElement('div')
+  box.className = `fp-note-part fp-note-part--${part}`
+  box.dataset.part = part
+  if (part === 'rest') note.classList.add('fp-note--cont')
+  box.append(note)
+  return box
+}
+
+/** Coupe la note à `first` px, au bas d'une ligne : le début garde ces lignes, la suite commence à la ligne d'après. */
+function fitNotePart(part: HTMLElement, first: number): void {
+  const note = part.firstElementChild as HTMLElement | null
+  if (!note) return
+  const scale = part.getBoundingClientRect().height / (part.offsetHeight || 1) || 1
+  const top = note.getBoundingClientRect().top
+  let cutAt = 0
+  const range = document.createRange()
+  range.selectNodeContents(note)
+  for (const r of Array.from(range.getClientRects())) {
+    const bottom = (r.bottom - top) / scale
+    if (bottom <= first + 0.5 && bottom > cutAt) cutAt = bottom
+  }
+  if (cutAt <= 0) cutAt = first
+  const full = note.offsetHeight
+  part.style.overflow = 'hidden'
+  if (part.dataset.part === 'first') part.style.height = `${cutAt.toFixed(2)}px`
+  else {
+    part.style.height = `${Math.max(0, full - cutAt).toFixed(2)}px`
+    note.style.marginTop = `${(-cutAt).toFixed(2)}px`
+  }
+}
+
+const PX = 4 / 3
+
+/**
+ * Les formes des en-têtes et pieds de page, sur les feuilles : x depuis la marge
+ * gauche, y depuis le haut de leur paragraphe (ou de la page, position fixe). Derrière
+ * le texte : sous le texte du document (calque des feuilles) ; sinon par-dessus.
+ * Dans la ligne : à leur place dans le texte de l'en-tête.
+ */
+function placeHeaderShapes(layer: HTMLElement, overlay: HTMLElement, theme: Theme): void {
+  const spans = Array.from(overlay.querySelectorAll<HTMLElement>('.fp-hf-zone span.fp-shape[data-shape]'))
+  if (!spans.length) return
+  const sheets = Array.from(layer.querySelectorAll<HTMLElement>(':scope > .fp-sheet'))
+  // 1. Lire : les positions de chaque paragraphe (une seule mise en page).
+  const jobs: { span: HTMLElement; d: ShapeInline; x: number; y: number; tag: string }[] = []
+  for (const span of spans) {
+    let d: ShapeInline
+    try {
+      d = JSON.parse(span.dataset.shape ?? '') as ShapeInline
+    } catch {
+      continue
+    }
+    const zone = span.closest('.fp-hf-zone') as HTMLElement
+    const para = (span.closest('p, h1, h2, h3, h4, h5, h6, li') as HTMLElement | null) ?? zone
+    let top = zone.offsetTop
+    for (let el: HTMLElement | null = para; el && el !== zone; el = el.offsetParent as HTMLElement | null) top += el.offsetTop
+    const sheet = sheets[Number(zone.dataset.page)]
+    const y = d.fixed && sheet ? sheet.offsetTop + d.y * PX : top + d.y * PX
+    jobs.push({ span, d, x: zone.offsetLeft + d.x * PX, y, tag: `${zone.dataset.kind}:${zone.dataset.page}` })
+  }
+  // 2. Dessiner.
+  for (const { span, d, x, y, tag } of jobs) {
+    if (d.hidden) {
+      span.remove()
+      continue
+    }
+    const box = staticShape(d, theme)
+    if ((d.wrap ?? 'front') === 'inline') {
+      span.replaceChildren(box)
+      span.classList.add('fp-shape--inline')
+      continue
+    }
+    box.style.position = 'absolute'
+    box.style.left = `${x}px`
+    box.style.top = `${y}px`
+    box.style.zIndex = String(d.z ?? 0)
+    box.dataset.hfShape = tag
+    span.remove()
+    if (d.wrap === 'behind') layer.append(box)
+    else overlay.append(box)
+  }
 }

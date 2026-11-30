@@ -17,6 +17,7 @@ import { lang, t } from '../i18n/i18n'
 import { openDialog, toast } from './dialog'
 import { h } from './dom'
 import * as P from './panels'
+import { exportDoc } from './exportprep'
 
 export const EXPORT_FORMATS = ['docx', 'odt', 'pdf', 'epub', 'html', 'md', 'txt'] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
@@ -35,7 +36,8 @@ export function exportOptions(app: FolioApp): ExportCommonOptions {
 
 /** Le fichier d'un format (sauf .docx et PDF, qui ont leur propre chemin). */
 export async function buildExport(app: FolioApp, format: Exclude<ExportFormat, 'docx' | 'pdf'>): Promise<{ bytes: Uint8Array; name: string; mime: string; ext: string; losses: number }> {
-  const doc = app.getDoc()
+  // Couleurs transparentes recalculées ; sans pages (web, EPUB, texte), les formes fixes suivent leur paragraphe.
+  const doc = await exportDoc(app, format === 'odt')
   const base = app.exportFileName().replace(/\.html?$/i, '')
   const o = exportOptions(app)
   switch (format) {

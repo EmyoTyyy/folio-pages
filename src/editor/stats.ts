@@ -28,21 +28,51 @@ export function countWords(text: string, locale?: string): number {
   return (text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? []).length
 }
 
+/** Statistiques d'un paragraphe entier, gardées tant que le nœud ne change pas (les nœuds ne changent jamais : un paragraphe modifié est un nouveau nœud). */
+const cache = new WeakMap<PMNode, Stats>()
+
+function textStats(text: string): Stats {
+  return { words: countWords(text), chars: [...text].length, charsNoSpaces: [...text.replace(/\s/g, '')].length, paragraphs: text.trim() ? 1 : 0 }
+}
+
+const textOf = (node: PMNode, from: number, to: number) => node.textBetween(from, to, '\n', '\ufffc').replace(/\ufffc/g, '')
+
+/** Statistiques d'un nœud entier : chaque paragraphe n'est compté qu'une fois, puis repris du cache. */
+function nodeStats(node: PMNode): Stats {
+  const hit = cache.get(node)
+  if (hit) return hit
+  let out: Stats
+  if (node.isTextblock) out = textStats(textOf(node, 0, node.content.size))
+  else {
+    out = { words: 0, chars: 0, charsNoSpaces: 0, paragraphs: 0 }
+    node.forEach((child) => {
+      if (child.isInline) return
+      const c = nodeStats(child)
+      out.words += c.words
+      out.chars += c.chars
+      out.charsNoSpaces += c.charsNoSpaces
+      out.paragraphs += c.paragraphs
+    })
+  }
+  cache.set(node, out)
+  return out
+}
+
 /** Statistiques d'une portion du document (tout le document par défaut). */
 export function stats(doc: PMNode, from = 0, to = doc.content.size): Stats {
+  if (from <= 0 && to >= doc.content.size) return { ...nodeStats(doc) }
   let words = 0
   let chars = 0
   let charsNoSpaces = 0
   let paragraphs = 0
   doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.isTextblock) return true
-    const start = Math.max(from, pos + 1)
-    const end = Math.min(to, pos + 1 + node.content.size)
-    const text = node.textBetween(start - pos - 1, end - pos - 1, '\n', '￼').replace(/￼/g, '')
-    if (text.trim()) paragraphs++
-    words += countWords(text)
-    chars += [...text].length
-    charsNoSpaces += [...text.replace(/\s/g, '')].length
+    const whole = pos >= from && pos + node.nodeSize <= to
+    if (!node.isTextblock && !whole) return true
+    const st = whole ? nodeStats(node) : textStats(textOf(node, Math.max(from, pos + 1) - pos - 1, Math.min(to, pos + 1 + node.content.size) - pos - 1))
+    words += st.words
+    chars += st.chars
+    charsNoSpaces += st.charsNoSpaces
+    paragraphs += st.paragraphs
     return false
   })
   return { words, chars, charsNoSpaces, paragraphs }

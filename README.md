@@ -38,7 +38,7 @@ While you write, a backup copy is kept **in your browser only**. If the tab or
 the browser closes before you save, reopen the file: Folio Pages offers to
 restore the changes, and warns you if the backup is older than the file.
 
-## What it does (version 0.18)
+## What it does (version 0.19)
 
 - **A ribbon**: File first, then Home, Insert, Design, Layout, References,
   Mailings, Review, View, AI and Help, with contextual Table, Picture Format and
@@ -123,7 +123,7 @@ restore the changes, and warns you if the backup is older than the file.
   final or original; **Filter Markup** and **Show Markup** hide comments,
   insertions and deletions, formatting, or chosen reviewers; the **Reviewing
   Pane** (left or bottom) lists every revision with its counts, goes to it and
-  accepts or rejects it. Formatting changes travel in `.docx` as Word's own
+  accepts or rejects it. Formatting changes travel in `.docx` as the format's own
   revisions. **Compare** sets this document against an earlier version (another
   file — Folio Pages, `.docx`, `.odt`, `.rtf`, Markdown — or a version saved in
   the browser) and opens, in a new tab, the current text with every difference
@@ -152,7 +152,7 @@ restore the changes, and warns you if the backup is older than the file.
 - **Templates**: **File → New from Template…** starts from a letter, résumé,
   report, meeting minutes, invoice, thesis, recipe or worksheet, in French or
   English, either in place (Ctrl+Z goes back) or in a new tab.
-- **Word-style tools**: text effects (outline, shadow, glow, character border
+- **Familiar word-processor tools**: text effects (outline, shadow, glow, character border
   and shading, underline styles and colours, ready-made decorative text), drop
   cap, automatic hyphenation and the optional hyphen (<kbd>Ctrl</kbd> <kbd>-</kbd>),
   text or picture watermark, Set as Default (theme, styles and page setup for
@@ -184,8 +184,23 @@ restore the changes, and warns you if the backup is older than the file.
   page**, or **Insert → Pictures → Free picture…**): they move, resize (keeping
   their proportions), rotate, stack and group like shapes, keep their
   corrections, and go back into the text in one click. In `.docx` they are real
-  Word shapes, text boxes and anchored pictures (and come back as such); in
+  shapes, text boxes and anchored pictures (and come back as such); in
   `.odt`, LibreOffice shapes and frames.
+- **Objects (new in 0.19)**: bring forward, send backward and group from the
+  picture tab too (Shift+click a picture to add it to the chosen shapes);
+  **Wrap Text → Fix Position on Page** keeps a shape or picture in place when
+  the text moves (the position presets do it too); **Home → Select → Select
+  Objects** takes every object inside a rectangle dragged on the page, even
+  behind the text (<kbd>Ctrl</kbd>+<kbd>A</kbd>: all of them). Pictures get
+  **Transparent Color** (click a plain background to remove it), **Crop to
+  Shape**, and **Edit Wrap Points** (drag the outline the text follows, click a
+  side to add a point, double-click one to remove it); **Shape Fill → Picture**
+  fills a shape with a picture. Headers and footers take shapes and pictures (a
+  logo, a band, a page background), and a footnote too long for its page
+  continues at the bottom of the next one. All of it goes to `.docx`.
+  AutoSave turns on in one click (one <kbd>Ctrl</kbd>+<kbd>S</kbd> picks the
+  file when the browser does not know it yet), and the Documents pane adds new
+  documents and folders beside the chosen one, showing where first.
 - **Picture layouts (new in 0.14)** (**Picture Format → Picture Layout**, **Insert →
   Pictures → Picture Layout…**, or right-click several selected pictures):
   pictures with their captions arranged as a grid, a strip with coloured
@@ -309,7 +324,7 @@ restore the changes, and warns you if the backup is older than the file.
 - **Charts (new in 0.11)**: bars (vertical or horizontal), lines and pies,
   drawn from a table in one click (**Table → Chart**) or from data typed in
   their window; they follow the theme colours, and are real charts in `.docx`
-  (with their data, editable in Word) and LibreOffice.
+  (with their data, editable in other word processors) and LibreOffice.
 - **Windows (new in 0.11)**: **View → Split** (or **Side by Side**) adds a
   second editable pane on the same document, with synchronous scrolling;
   **View → New Window** opens the document in another tab, every change shows
@@ -534,16 +549,16 @@ Edits inside notes, headers and footers are not tracked. The Original view
 shows the text before the changes, but with its new formatting. Simple markup's
 margin bar needs Firefox 121 or later (any recent Chrome, Edge or Safari).
 
-Word-style tools: text glow shows in Word but not in LibreOffice. A picture's
-shadow, glow and reflection are written as Word's own picture effects in
-`.docx`; in `.odt`, shadow and glow are kept and the reflection is reported as
+Text effects: text glow shows in other word processors but not in LibreOffice. A picture's
+shadow, glow and reflection are written as the `.docx` format's own picture effects; in `.odt`, shadow and glow are kept and the reflection is reported as
 lost. The direct PDF export leaves the reflection out. The watermark is not exported to `.odt`.
 
 Picture wrapping: a picture behind or in front of the text stays where it is
-anchored (it cannot be dragged anywhere on the page yet), and one behind the
-text is selected with the keyboard. Tight and through wrapping follow the
-outline in Folio Pages and LibreOffice; in a `.docx`, Word recomputes the
-outline, while LibreOffice wraps it square. An exported web page wraps it
+anchored (place it freely to drag it anywhere on the page); one behind the text
+is taken with **Select Objects** or the keyboard. Tight and through wrapping
+follow the outline in Folio Pages and LibreOffice; in a `.docx`, edited wrap
+points are kept, other word processors recompute an unedited outline, and
+LibreOffice wraps it square. An exported web page wraps it
 square.
 Hyphenation follows the browser's dictionaries (French and English in Chrome
 and Firefox).

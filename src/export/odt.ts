@@ -43,7 +43,7 @@ export interface OdtResult {
   losses: { code: OdtLoss; count: number }[]
 }
 
-export type OdtLoss = 'image-rotate' | 'image-format' | 'math' | 'watermark' | 'picture-adjust' | 'picture-reflection' | 'attachment' | 'shape-line'
+export type OdtLoss = 'image-rotate' | 'image-format' | 'math' | 'watermark' | 'picture-adjust' | 'picture-reflection' | 'attachment' | 'shape-line' | 'picture-clip'
 
 const MIME = 'application/vnd.oasis.opendocument.text'
 
@@ -503,7 +503,7 @@ class OdtWriter {
     const style = this.autoStyle(
       'gr',
       'graphic',
-      `<style:graphic-properties ${fill} ${stroke} ${wrap} draw:textarea-vertical-align="${va}"${d.shadow ? ' draw:shadow="visible" draw:shadow-offset-x="0.1cm" draw:shadow-offset-y="0.1cm" draw:shadow-opacity="40%"' : ''} style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/>`,
+      `<style:graphic-properties ${fill} ${stroke} ${wrap} draw:textarea-vertical-align="${va}"${d.shadow ? ' draw:shadow="visible" draw:shadow-offset-x="0.1cm" draw:shadow-offset-y="0.1cm" draw:shadow-opacity="40%"' : ''} style:vertical-pos="from-top" style:vertical-rel="${top && d.fixed ? 'page' : 'paragraph'}" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/>`,
     )
     const W = Math.max(1, Math.round(d.width * 100))
     const H = Math.max(1, Math.round(d.height * 100))
@@ -526,9 +526,11 @@ class OdtWriter {
   private pictureFrame(d: ShapeInline, X: number, Y: number, top: boolean, anchor: string, meta: string): string {
     const data = d.src ? imageData(d.src, this.ctx.doc) : null
     if (!data) return ''
+    // Rognée selon une forme : LibreOffice montre l'image entière (la forme revient à la relecture par Folio Pages).
+    if (d.clip) this.loss('picture-clip')
     const doc = this.ctx.doc
     const wrap = !top || d.wrap === 'front' ? 'style:wrap="run-through" style:run-through="foreground"' : d.wrap === 'behind' ? 'style:wrap="run-through" style:run-through="background"' : d.wrap === 'topBottom' ? 'style:wrap="none"' : d.wrap === 'inline' ? '' : 'style:wrap="parallel"'
-    const graphic = [wrap, d.wrap === 'inline' ? 'style:vertical-pos="top" style:vertical-rel="baseline"' : 'style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"']
+    const graphic = [wrap, d.wrap === 'inline' ? 'style:vertical-pos="top" style:vertical-rel="baseline"' : `style:vertical-pos="from-top" style:vertical-rel="${top && d.fixed ? 'page' : 'paragraph'}" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"`]
     if (d.flip) graphic.push(`style:mirror="${d.flip === 'h' ? 'horizontal' : d.flip === 'v' ? 'vertical' : 'horizontal vertical'}"`)
     if (d.line && d.line !== 'none') graphic.push(`fo:border="${pt(d.lineWidth ?? 1)} solid ${resolveColor(d.line, doc)}"`)
     if (d.shadow || d.adjust?.shadow) graphic.push('draw:shadow="visible" draw:shadow-offset-x="0.12cm" draw:shadow-offset-y="0.14cm" draw:shadow-color="#000000" draw:shadow-opacity="38%"')

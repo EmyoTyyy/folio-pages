@@ -78,7 +78,8 @@ test.describe('encadrés', () => {
     await expect(box).toHaveAttribute('data-kind', 'note')
     await expect(box.locator('.fp-callout__title')).toHaveText('Remarque')
     await page.keyboard.type('Pensez à enregistrer.')
-    expect((await blocks(page))[1]).toEqual({ type: 'callout', kind: 'note', blocks: [{ type: 'paragraph', content: [{ text: 'Pensez à enregistrer.' }] }] })
+    // (la frappe arrive dans le document un instant après)
+    await expect.poll(async () => (await blocks(page))[1]).toEqual({ type: 'callout', kind: 'note', blocks: [{ type: 'paragraph', content: [{ text: 'Pensez à enregistrer.' }] }] })
     // renommer sur place
     await box.locator('.fp-callout__title').click()
     const input = box.locator('.fp-callout__rename')
@@ -238,11 +239,12 @@ test.describe('défilement machine à écrire', () => {
     await expect(page.locator('html')).toHaveClass(/fp-dim-others/)
     await expect(editor(page).locator('p.fp-current')).toHaveCount(1)
     await expect(editor(page).locator('p.fp-current')).toContainText('ligne 29x')
-    expect(Number(await editor(page).locator('p', { hasText: /^Paragraphe 1 de/ }).evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.5)
+    // (les paragraphes s'estompent en fondu : on attend la fin)
+    await expect.poll(async () => Number(await editor(page).locator('p', { hasText: /^Paragraphe 1 de/ }).evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.5)
     expect(Number(await editor(page).locator('p.fp-current').evaluate((el) => getComputedStyle(el).opacity))).toBe(1)
     // à l'impression, rien n'est estompé
     await page.emulateMedia({ media: 'print' })
-    expect(Number(await editor(page).locator('p', { hasText: /^Paragraphe 1 de/ }).evaluate((el) => getComputedStyle(el).opacity))).toBe(1)
+    await expect.poll(async () => Number(await editor(page).locator('p', { hasText: /^Paragraphe 1 de/ }).evaluate((el) => getComputedStyle(el).opacity))).toBe(1)
     await page.emulateMedia({ media: 'screen' })
     // réglages gardés au rechargement
     await page.reload()
@@ -362,18 +364,27 @@ test.describe('glossaire et abréviations', () => {
 })
 
 test.describe('enregistrement automatique', () => {
-  test('Chrome : l’allumer demande où enregistrer, puis chaque modification est écrite ; une erreur l’arrête', async ({ page, browserName }, info) => {
+  test('Chrome : l’allumer ne demande rien ; un Ctrl+S désigne le fichier, puis chaque modification est écrite ; une erreur l’arrête', async ({ page, browserName }, info) => {
     test.skip(browserName !== 'chromium', 'API File System Access')
     await installFakeFs(page)
     const errors = watchErrors(page, [/disque plein/])
     await open(page, info, ['Premier paragraphe.'])
     const sw = page.locator('#fp-autosave')
     await expect(sw).toHaveAttribute('aria-checked', 'false')
+    // Allumé tout de suite, sans fenêtre « Enregistrer sous » : un simple message.
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await expect(sw).toHaveClass(/is-pending/)
+    await expect(page.locator('.fp-toast', { hasText: 'Enregistrement automatique activé' })).toBeVisible()
     let fs = await fsState(page)
+    expect(fs.pickerCalls).toHaveLength(0)
+    // Le premier Ctrl+S désigne le fichier (une fois pour toutes).
+    await editor(page).click()
+    await page.keyboard.press(`${mod}+s`)
+    await expect.poll(async () => (await fsState(page)).writes.length).toBe(1)
+    await expect(sw).not.toHaveClass(/is-pending/)
+    fs = await fsState(page)
     expect(fs.pickerCalls).toHaveLength(1)
-    expect(fs.writes).toHaveLength(1)
     // une modification : écrite deux secondes plus tard, sans Ctrl+S
     await caretToEnd(page)
     await page.keyboard.type(' Ajout.')
@@ -425,6 +436,8 @@ test.describe('impression', () => {
         const sheets = [...pg.querySelectorAll('.fp-sheet')].map((s) => s.getBoundingClientRect().top - top)
         return [...pg.querySelectorAll('h1')].map((x, i) => Math.round(x.getBoundingClientRect().top - top - sheets[i]))
       })
+    // Les pages d'abord (le découpage se fait un instant après l'ouverture).
+    await expect(page.locator('#fp-page .fp-sheet')).toHaveCount(5)
     const screen = await tops()
     await page.emulateMedia({ media: 'print' })
     const printed = await tops()
@@ -715,6 +728,9 @@ test.describe('ouvrir .odt et .rtf', () => {
       const errors = watchErrors(page)
       await open(page, info, ['x'])
       const buffer = readFileSync(`tests/fixtures/${ext}/rapport.${ext}`)
+      // Le curseur dans le texte d'abord (Ctrl+O vient de l'éditeur, comme pour quelqu'un qui tape).
+      await editor(page).click()
+      await expect(editor(page)).toBeFocused()
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(`${mod}+o`)])
       await chooser.setFiles({ name: `rapport.${ext}`, mimeType: mime, buffer })
       await expect(editor(page)).toContainText('312 stagiaires accueillis')

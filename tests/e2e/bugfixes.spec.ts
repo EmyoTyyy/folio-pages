@@ -218,7 +218,9 @@ test.describe('habillage des images', () => {
     await tab(page, 'image')
     await rb(page, 'image-wrap')
     for (const w of ['left', 'right', 'tight', 'through', 'none', 'behind', 'front']) await expect(pop(page).locator(`[data-wrap="${w}"]`)).toBeVisible()
-    await expect(pop(page).locator('[data-soon]')).toHaveCount(2)
+    // Modifier les points et Position fixe : plus grisés (0.19).
+    await expect(pop(page).locator('[data-soon]')).toHaveCount(0)
+    await expect(pop(page).locator('[data-wrap-option="points"], [data-wrap-option="fixed"]')).toHaveCount(2)
     await expect(pop(page).locator('[data-wrap="left"]')).toHaveAttribute('aria-checked', 'true')
     await pop(page).locator('[data-wrap="tight"]').click()
     const fig = editor(page).locator('.fp-figure')

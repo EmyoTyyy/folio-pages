@@ -23,6 +23,7 @@ import type { ShapeInline, Theme } from '../format/types'
 import { displayScale } from '../layout/scale'
 import { renderBlocks } from '../layout/sheets'
 import { schema } from './schema'
+import { showPicture } from './transparent'
 
 const n = schema.nodes
 /** Points → pixels CSS. */
@@ -115,8 +116,11 @@ function fill(box: HTMLElement, d: ShapeInline, paint: Paint, theme: Theme): HTM
   }
   if (d.shape === 'picture') {
     // L'image, puis son contour éventuel par-dessus ; pas de texte.
-    tpl.innerHTML = pictureHtml(d, d.src ?? '', (c) => paint.color(c)) + (d.line && d.line !== 'none' ? shapeSvg({ ...d, fill: 'none' }, paint, ' class="fp-shape__svg"') : '')
+    tpl.innerHTML = pictureHtml(d, d.src ?? '', (c) => paint.color(c)) + (d.line && d.line !== 'none' ? shapeSvg({ ...d, fill: 'none', ...(d.clip ? { shape: d.clip } : {}) }, paint, ' class="fp-shape__svg"') : '')
     box.replaceChildren(tpl.content)
+    // Couleur transparente : la copie recalculée remplace l'image dès qu'elle est prête.
+    const img = box.querySelector('img')
+    if (img && d.adjust?.transparent && d.src) showPicture(img, d.src, d.adjust.transparent)
     return null
   }
   tpl.innerHTML = shapeSvg(d, paint, ' class="fp-shape__svg"')
@@ -138,6 +142,22 @@ function fill(box: HTMLElement, d: ShapeInline, paint: Paint, theme: Theme): HTM
   if (d.blocks?.length) text.append(renderBlocks(d.blocks, {}))
   box.append(text)
   return text
+}
+
+/**
+ * Une forme dessinée telle quelle, sans interaction (en-têtes et pieds de page des feuilles) :
+ * sa boîte à sa taille, tournée ; la placer revient à l'appelant.
+ */
+export function staticShape(d: ShapeInline, theme: Theme): HTMLElement {
+  const box = document.createElement('span')
+  box.className = 'fp-shape__box fp-shape--static'
+  box.dataset.shape = d.shape
+  box.style.width = `${d.width * PX}px`
+  box.style.height = `${d.height * PX}px`
+  if (d.rotate) box.style.transform = `rotate(${d.rotate}deg)`
+  if (d.alt) box.setAttribute('aria-label', d.alt)
+  fill(box, d, editorPaint(theme), theme)
+  return box
 }
 
 /** Taille et rotation d'une forme dans son repère (groupe). */
@@ -227,7 +247,7 @@ export function pagePoint(view: EditorView, ref: ShapeRef): { x: number; y: numb
   const a = anchorOf(view, ref.pos)
   if (!a) return null
   const top = ((a.el.getBoundingClientRect().top - (view.dom as HTMLElement).getBoundingClientRect().top) / scaleOf(view)) / PX
-  return { x: ref.data.x, y: top + ref.data.y }
+  return { x: ref.data.x, y: top + ref.data.y - (ref.data.fixed ? pageOffsetOf(view, a.el) : 0) }
 }
 
 /** La page (ou, en vue web, la colonne) d'un point de l'écran : la zone du texte, en px de l'écran. */
@@ -252,6 +272,27 @@ export function pageArea(view: EditorView, clientY: number): { left: number; rig
   const page = view.state.doc.attrs.page as { margins: { top: number; bottom: number } }
   const mm = (96 / 25.4) * s
   return { left, right, top: b.top + page.margins.top * mm, bottom: b.bottom - page.margins.bottom * mm, pageTop: b.top, pageBottom: b.bottom, pageLeft: b.left, pageRight: b.right }
+}
+
+/** Le haut de la feuille (px de l'écran) à une hauteur de l'écran ; null hors de la vue page. */
+export function sheetTopAt(clientY: number): number | null {
+  const sheets = Array.from(document.querySelectorAll<HTMLElement>('.fp-page.is-paged .fp-sheet'))
+  if (!sheets.length) return null
+  let best: { top: number; d: number } | null = null
+  for (const s of sheets) {
+    const b = s.getBoundingClientRect()
+    if (clientY >= b.top && clientY <= b.bottom) return b.top
+    const d = Math.min(Math.abs(b.top - clientY), Math.abs(b.bottom - clientY))
+    if (!best || d < best.d) best = { top: b.top, d }
+  }
+  return best?.top ?? null
+}
+
+/** Position fixe sur la page : décalage (pt) du haut de la page au haut du paragraphe d'ancrage ; 0 hors de la vue page. */
+export function pageOffsetOf(view: EditorView, para: HTMLElement): number {
+  const r = para.getBoundingClientRect()
+  const top = sheetTopAt(r.top + 1)
+  return top === null ? 0 : (r.top - top) / scaleOf(view) / PX
 }
 
 // --- la vue d'une forme -----------------------------------------------------------------
@@ -367,12 +408,14 @@ export class ShapeView implements NodeView {
     // Bord du paragraphe depuis la marge gauche (px de mise en page).
     const offX = (a.el.getBoundingClientRect().left - columnLeft(this.view)) / scale
     const x = d.x * PX - offX
-    const y = d.y * PX
+    // Position fixe : y se compte depuis le haut de la page où se trouve le paragraphe.
+    const yPt = d.fixed ? d.y - pageOffsetOf(this.view, a.el) : d.y
+    const y = yPt * PX
     s.position = 'absolute'
     s.left = `${x}px`
     s.top = `${y}px`
     s.zIndex = String(wrap === 'behind' ? -1000 + this.rank : 10 + this.rank)
-    if (wrapsText(d)) this.placeWrap(a.el, d, scale)
+    if (wrapsText(d)) this.placeWrap(a.el, d.fixed ? { ...d, y: yPt } : d, scale)
     void padL
     void padR
     void padT
@@ -486,6 +529,10 @@ export class ShapeView implements NodeView {
 
   get isEditing(): boolean {
     return this.editing
+  }
+
+  get isFixed(): boolean {
+    return !!this.data.fixed && this.data.wrap !== 'inline'
   }
 
   private down(e: PointerEvent): void {
@@ -781,8 +828,16 @@ export function moveShapes(view: EditorView, refs: ShapeRef[], dx: number, dy: n
     const a = anchorOf(view, r.pos)
     const next = { ...r.data, x: round(r.data.x + dx), y: round(r.data.y + dy) }
     if (!a) return { r, next, to: null as null | { pos: number; y: number } }
-    const top = a.el.getBoundingClientRect().top + next.y * PX * scale
+    // Position fixe : y depuis le haut de la page (celle du paragraphe).
+    const off = r.data.fixed ? pageOffsetOf(view, a.el) : 0
+    const top = a.el.getBoundingClientRect().top + (next.y - off) * PX * scale
     const to = reanchor(view, colLeft + 4, top)
+    if (r.data.fixed) {
+      // Lâchée sur une autre page : y se compte depuis le haut de celle-ci.
+      const sheet = sheetTopAt(top)
+      if (sheet !== null) next.y = round((top - sheet) / scale / PX)
+      return { r, next, to: to && to.pos !== a.pos ? { ...to, y: next.y } : null }
+    }
     return { r, next, to: to && to.pos !== a.pos ? to : null }
   })
   let tr = view.state.tr
@@ -938,8 +993,14 @@ export function pictureToFigure(view: EditorView, ref: ShapeRef): boolean {
   return true
 }
 
+/** Les éditeurs d'en-têtes et pieds de page : leurs formes ont un autre préfixe (jamais le même identifiant que dans le texte). */
+const HF_VIEWS = new WeakSet<EditorView>()
+export const markHeaderView = (view: EditorView): void => void HF_VIEWS.add(view)
+/** Un identifiant de forme libre pour cet éditeur. */
+export const shapeIdFor = (view: EditorView): string => freshShapeId(view.state.doc, HF_VIEWS.has(view) ? 'hfshape' : 'shape')
+
 /** Un identifiant de forme libre dans ce document. */
-export function freshShapeId(doc: PMNode): string {
+export function freshShapeId(doc: PMNode, prefix = 'shape'): string {
   const used = new Set<string>()
   const walk = (d: ShapeInline) => {
     used.add(d.id)
@@ -947,8 +1008,8 @@ export function freshShapeId(doc: PMNode): string {
   }
   for (const s of allShapes(doc)) walk(s.data)
   let k = used.size + 1
-  while (used.has(`shape${k}`)) k++
-  return `shape${k}`
+  while (used.has(`${prefix}${k}`)) k++
+  return `${prefix}${k}`
 }
 
 // --- ordre de superposition -------------------------------------------------------------
@@ -1026,6 +1087,43 @@ export function rotateShapes(view: EditorView, refs: ShapeRef[], how: 'right' | 
   })
 }
 
+/**
+ * Position fixe sur la page, ou qui suit le texte : la forme reste où elle se voit
+ * (y passe du haut du paragraphe au haut de la page, ou l'inverse).
+ */
+export function setFixed(view: EditorView, refs: ShapeRef[], fixed: boolean): void {
+  const list = refs.filter((r) => r.data.wrap !== 'inline' && !!r.data.fixed !== fixed)
+  if (!list.length) return
+  const tr = view.state.tr
+  for (const r of list) {
+    const a = anchorOf(view, r.pos)
+    const off = a ? pageOffsetOf(view, a.el) : 0
+    const next: ShapeInline = { ...r.data, y: round(fixed ? r.data.y + off : r.data.y - off) }
+    if (fixed) next.fixed = true
+    else delete next.fixed
+    tr.setNodeMarkup(r.pos, null, { data: next })
+  }
+  const sel = view.state.selection
+  if (sel instanceof NodeSelection) tr.setSelection(NodeSelection.create(tr.doc, sel.from))
+  view.dispatch(tr)
+}
+
+/** Formes à position fixe du document affiché : l'écart (pt) entre le haut de leur page et leur paragraphe. */
+export function fixedOffsets(view: EditorView): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const r of allShapes(view.state.doc)) {
+    if (!r.data.fixed) continue
+    const a = anchorOf(view, r.pos)
+    out.set(r.data.id, a ? pageOffsetOf(view, a.el) : 0)
+  }
+  return out
+}
+
+/** Après un nouveau découpage en pages : les formes fixes se replacent (leur paragraphe a pu changer de page). */
+export function placeFixedShapes(): void {
+  for (const v of views.values()) if (v.isFixed) v.place()
+}
+
 export const POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'] as const
 export type PositionPreset = (typeof POSITIONS)[number]
 
@@ -1041,17 +1139,22 @@ export function positionShape(view: EditorView, ref: ShapeRef, where: PositionPr
   const row = where[0] === 't' ? area.top : where[0] === 'm' ? (area.top + area.bottom - h) / 2 : area.bottom - h
   const x = round(((col - area.left) / scale) / PX)
   const to = reanchor(view, area.left + 4, row)
-  const data: ShapeInline = { ...ref.data, x, wrap: 'square' }
+  // Comme d'habitude : une position sur la page est fixe (le texte peut bouger, la forme reste).
+  // (Vue web, sans pages : depuis le paragraphe, comme avant.)
+  const paged = sheetTopAt(row) !== null
+  const data: ShapeInline = { ...ref.data, x, wrap: 'square', ...(paged ? { fixed: true as const } : {}), y: round((row - area.pageTop) / scale / PX) }
+  if (!paged) {
+    delete data.fixed
+    data.y = round(to && to.pos !== a.pos ? to.y : (row - a.el.getBoundingClientRect().top) / scale / PX)
+  }
   let tr = view.state.tr
   if (to && to.pos !== a.pos) {
-    data.y = round(to.y)
     tr = tr.delete(ref.pos, ref.pos + 1)
     const dest = tr.mapping.map(to.pos) + 1
     tr = tr.insert(dest, n.shape.create({ data }))
     view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, dest)))
     return
   }
-  data.y = round(((row - a.el.getBoundingClientRect().top) / scale) / PX)
   tr = tr.setNodeMarkup(ref.pos, null, { data })
   view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, ref.pos)))
 }
@@ -1120,10 +1223,12 @@ export function alignShapes(view: EditorView, refs: ShapeRef[], how: AlignHow, t
     const dy = tg.y - i.p.y
     const at = tr.mapping.map(i.r.pos)
     const data = { ...i.r.data, x: round(tg.x), y: round(i.r.data.y + dy) }
-    const to2 = reanchor(view, colLeft + 4, top0 + tg.y * PX * scale)
+    const screenY = top0 + tg.y * PX * scale
+    const to2 = reanchor(view, colLeft + 4, screenY)
     const anchor = anchorOf(view, i.r.pos)
     if (to2 && anchor && to2.pos !== anchor.pos) {
-      data.y = round(to2.y)
+      const sheet = i.r.data.fixed ? sheetTopAt(screenY) : null
+      data.y = round(sheet !== null ? (screenY - sheet) / scale / PX : to2.y)
       tr = tr.delete(at, at + 1)
       tr = tr.insert(tr.mapping.map(to2.pos) + 1, n.shape.create({ data }))
     } else tr = tr.setNodeMarkup(at, null, { data })
@@ -1157,7 +1262,7 @@ export function groupShapes(view: EditorView, refs: ShapeRef[]): boolean {
   const group: ShapeInline = {
     type: 'shape',
     shape: 'group',
-    id: freshShapeId(view.state.doc),
+    id: shapeIdFor(view),
     x: round(l),
     y: round(top.r.data.y - (top.p.y - t)),
     width: round(r - l),
@@ -1319,6 +1424,9 @@ export function shapesPlugin(_hooks: ShapeHooks | undefined): Plugin {
         }
         return DecorationSet.create(state.doc, decos)
       },
+      // Maj+clic (ou Ctrl+clic) sur une image du texte quand des formes sont choisies : elle
+      // devient libre, à sa place, et rejoint la sélection (pour grouper, aligner…).
+      handleClickOn: (view, _pos, node, nodePos, event) => node.type === n.figure && (event.shiftKey || event.ctrlKey || event.metaKey) && addFigureToShapes(view, nodePos),
       handleKeyDown: (view, e) => {
         const ref = shapeAt(view.state)
         if (!ref) return false
@@ -1358,6 +1466,21 @@ export function shapesPlugin(_hooks: ShapeHooks | undefined): Plugin {
       },
     },
   })
+}
+
+/**
+ * Maj+clic (ou Ctrl+clic) sur une image du texte quand des formes sont choisies : elle
+ * devient libre, à sa place, et rejoint la sélection (pour grouper, aligner…). false : rien à faire.
+ */
+export function addFigureToShapes(view: EditorView, pos: number): boolean {
+  if (!view.editable) return false
+  const before = selectedShapes(view.state).map((s) => s.data.id)
+  if (!before.length) return false
+  const all = allShapes(view.state.doc)
+  const id = shapeIdFor(view)
+  if (!figureToPicture(view, pos, id, all.length ? Math.max(...all.map((s) => s.data.z ?? 0)) + 1 : 0)) return false
+  view.dispatch(view.state.tr.setMeta(shapesKey, { multi: [...before, id], grabbed: id }))
+  return true
 }
 
 /** Toutes les formes sont-elles hors du texte (pour grouper, aligner) ? */

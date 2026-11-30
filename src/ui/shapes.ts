@@ -3,16 +3,16 @@
 // de la forme, l'écriture dans une forme, le volet Sélection.
 
 import { NodeSelection } from 'prosemirror-state'
+import type { EditorView } from 'prosemirror-view'
 import type { FolioApp } from '../app'
 import {
   allShapes,
   alignShapes,
   figureToPicture,
-  freshShapeId,
+  shapeIdFor,
   groupShapes,
   holdsText,
   insertShapeAt,
-  moveShapes,
   pictureToFigure,
   placeFor,
   positionShape,
@@ -21,6 +21,7 @@ import {
   restack,
   rotateShapes,
   selectedShapes,
+  setFixed,
   setWrap,
   shapesKey,
   shapeView,
@@ -34,7 +35,7 @@ import {
 } from '../editor/shapes'
 import { loadShape } from '../format/load'
 import { shapeSvg } from '../format/shapedraw'
-import { SHAPE_CATEGORIES, SHAPES, isLineKind, shapeDefaults, shapeGeom } from '../format/shapes'
+import { CLIP_KINDS, SHAPE_CATEGORIES, SHAPES, isLineKind, shapeDefaults, shapeGeom } from '../format/shapes'
 import { LINE_DASHES, LINE_ENDS, SHAPE_WRAPS, type ShapeInline, type Theme } from '../format/types'
 import type { Key } from '../i18n/dict'
 import { t } from '../i18n/i18n'
@@ -49,19 +50,22 @@ import { editorPaint } from '../editor/shapes'
 import { prepareFile } from '../editor/images'
 import { figureAt } from '../editor/tables'
 import { settings } from '../settings'
-import { pickFile } from './panels'
+import { getPageView, pickFile } from './panels'
 import * as PFX from './picturefx'
 
 const name = (id: string) => t(`shape.k.${id}` as Key)
 
+/** L'éditeur des formes : celui de l'en-tête ou du pied de page ouvert, sinon le document. */
+export const vw = (app: FolioApp): EditorView => getPageView()?.editing?.view ?? app.view
+
 // --- écrire dans une forme ----------------------------------------------------------------
 
 /** Un petit éditeur dans la zone du texte de la forme ; à la fermeture, une seule étape annulable. */
-export function editShapeText(app: FolioApp, pos: number, host: HTMLElement, first?: string): void {
-  const node = app.view.state.doc.nodeAt(pos)
+export function editShapeText(app: FolioApp, pos: number, host: HTMLElement, first?: string, view: EditorView = app.view): void {
+  const node = view.state.doc.nodeAt(pos)
   if (!node || node.type.name !== 'shape') return
   const id = (node.attrs.data as ShapeInline).id
-  const find = () => allShapes(app.view.state.doc).find((s) => s.data.id === id)
+  const find = () => allShapes(view.state.doc).find((s) => s.data.id === id)
   let onDown: (e: PointerEvent) => void = () => undefined
   const ed = new HeaderFooterEditor(
     app,
@@ -76,15 +80,15 @@ export function editShapeText(app: FolioApp, pos: number, host: HTMLElement, fir
         const empty = !blocks.length || (blocks.length === 1 && blocks[0].type === 'paragraph' && !blocks[0].content.length)
         if (empty) delete next.blocks
         else next.blocks = blocks
-        app.view.dispatch(app.view.state.tr.setNodeMarkup(r.pos, null, { data: next }))
+        view.dispatch(view.state.tr.setNodeMarkup(r.pos, null, { data: next }))
       },
       label: '',
       ariaLabel: t('shape.textLabel'),
       onEscape: () => {
         const r = find()
         if (!r) return
-        app.view.dispatch(app.view.state.tr.setSelection(NodeSelection.create(app.view.state.doc, r.pos)).setMeta(shapesKey, { multi: [], grabbed: id }))
-        app.view.focus()
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, r.pos)).setMeta(shapesKey, { multi: [], grabbed: id }))
+        view.focus()
       },
     },
     host,
@@ -200,7 +204,7 @@ export function startDrawing(app: FolioApp, entry: Entry): void {
   const move = (e: PointerEvent) => {
     if (!start || !ghost) return
     const r = rectOf(e)
-    const dom = app.view.dom as HTMLElement
+    const dom = vw(app).dom as HTMLElement
     const scale = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1
     const [w, hh] = [Math.abs(r.x1 - r.x0), Math.abs(r.y1 - r.y0)]
     Object.assign(ghost.style, { left: `${Math.min(r.x0, r.x1)}px`, top: `${Math.min(r.y0, r.y1)}px`, width: `${w}px`, height: `${hh}px` })
@@ -213,7 +217,7 @@ export function startDrawing(app: FolioApp, entry: Entry): void {
     e.preventDefault()
     const r = rectOf(e)
     finish()
-    const view = app.view
+    const view = vw(app)
     const scale = (view.dom as HTMLElement).getBoundingClientRect().width / ((view.dom as HTMLElement).offsetWidth || 1) || 1
     const d = shapeDefaults(entry.kind)
     const tiny = Math.hypot(r.x1 - r.x0, r.y1 - r.y0) < 5
@@ -224,7 +228,7 @@ export function startDrawing(app: FolioApp, entry: Entry): void {
     const w = tiny ? d.width : Math.abs(r.x1 - r.x0) / scale / PX
     const hh = tiny ? d.height : Math.abs(r.y1 - r.y0) / scale / PX
     const flip = line && !tiny ? `${r.x1 < r.x0 ? 'h' : ''}${r.y1 < r.y0 ? 'v' : ''}` : ''
-    const raw: Record<string, unknown> = { ...entry.preset, shape: entry.kind, id: freshShapeId(view.state.doc), x: at.x, y: at.y, width: Math.round(w * 10) / 10, height: Math.round(hh * 10) / 10, ...(flip ? { flip } : {}), z: nextZ(app) }
+    const raw: Record<string, unknown> = { ...entry.preset, shape: entry.kind, id: shapeIdFor(view), x: at.x, y: at.y, width: Math.round(w * 10) / 10, height: Math.round(hh * 10) / 10, ...(flip ? { flip } : {}), z: nextZ(app) }
     const data = loadShape(raw)
     if (!data) return
     insertShapeAt(view, at.para, data)
@@ -247,7 +251,7 @@ export function startDrawing(app: FolioApp, entry: Entry): void {
 
 /** Une nouvelle forme se pose au-dessus des autres. */
 export function nextZ(app: FolioApp): number {
-  const all = allShapes(app.view.state.doc)
+  const all = allShapes(vw(app).state.doc)
   return all.length ? Math.max(...all.map((s) => s.data.z ?? 0)) + 1 : 0
 }
 
@@ -272,7 +276,7 @@ function thumb(entry: Entry): SVGElement {
 export function shapesGallery(app: FolioApp, pick?: (e: Entry) => void): HTMLElement {
   const act = pick ?? ((e: Entry) => startDrawing(app, e))
   const tile = (e: Entry) => {
-    const b = h('button', { type: 'button', class: 'fp-shapes__item', 'data-shape-entry': e.key, title: name(e.key), 'aria-label': name(e.key) }, thumb(e)) as HTMLButtonElement
+    const b = h('button', { type: 'button', class: 'fp-shapes__item', 'data-shape-entry': e.key, 'data-shape-kind': e.kind, title: name(e.key), 'aria-label': name(e.key) }, thumb(e)) as HTMLButtonElement
     b.addEventListener('click', () => {
       closePopovers()
       act(e)
@@ -289,21 +293,21 @@ export function shapesGallery(app: FolioApp, pick?: (e: Entry) => void): HTMLEle
 
 /** Le paragraphe du curseur (où poser une zone de texte toute prête). */
 function cursorPara(app: FolioApp): number | null {
-  const $f = app.view.state.selection.$from
+  const $f = vw(app).state.selection.$from
   for (let d = $f.depth; d > 0; d--) if ($f.node(d).isTextblock) return $f.before(d)
   return null
 }
 
-const colWidthPt = (app: FolioApp) => Math.round(((app.view.dom as HTMLElement).clientWidth / PX) * 10) / 10
+const colWidthPt = (app: FolioApp) => Math.round(((vw(app).dom as HTMLElement).clientWidth / PX) * 10) / 10
 
 export function textBoxMenu(app: FolioApp): HTMLElement {
   const insert = (raw: Record<string, unknown>, edit = true) => {
     const para = cursorPara(app)
     if (para === null) return
-    const data = loadShape({ id: freshShapeId(app.view.state.doc), z: nextZ(app), ...raw, shape: 'textBox' })
+    const data = loadShape({ id: shapeIdFor(vw(app)), z: nextZ(app), ...raw, shape: 'textBox' })
     if (!data) return
-    insertShapeAt(app.view, para, data)
-    app.view.focus()
+    insertShapeAt(vw(app), para, data)
+    vw(app).focus()
     if (edit) requestAnimationFrame(() => shapeView(data.id)?.startEditing())
   }
   const W = colWidthPt(app)
@@ -327,10 +331,10 @@ export function textBoxMenu(app: FolioApp): HTMLElement {
 
 /** L'image du texte sélectionnée devient une image libre (même place, même taille). */
 export function placeFreely(app: FolioApp, wrap?: ShapeInline['wrap']): boolean {
-  const f = figureAt(app.view.state)
+  const f = figureAt(vw(app).state)
   if (!f || app.reading) return false
-  const ok = figureToPicture(app.view, f.pos, freshShapeId(app.view.state.doc), nextZ(app), wrap)
-  if (ok) app.view.focus()
+  const ok = figureToPicture(vw(app), f.pos, shapeIdFor(vw(app)), nextZ(app), wrap)
+  if (ok) vw(app).focus()
   return ok
 }
 
@@ -340,7 +344,7 @@ const pictures = (app: FolioApp): ShapeRef[] => sel(app).filter((r) => r.data.sh
 /** L'image libre sélectionnée revient dans le texte, comme image ordinaire (avec légende possible). */
 export function backInText(app: FolioApp): void {
   const r = pictures(app)[0]
-  if (r && pictureToFigure(app.view, r)) app.view.focus()
+  if (r && pictureToFigure(vw(app), r)) vw(app).focus()
 }
 
 /** Insertion → Images → Image libre : une image choisie sur l'appareil, posée sur la page au curseur. */
@@ -360,20 +364,20 @@ export async function insertFreePicture(app: FolioApp): Promise<void> {
   const W = colWidthPt(app)
   const w = Math.min((img.width || 400) * 0.75, Math.round(W / 2))
   const hh = img.height && img.width ? (w * img.height) / img.width : w * 0.75
-  const data = loadShape({ shape: 'picture', id: freshShapeId(app.view.state.doc), z: nextZ(app), x: Math.round((W - w) / 2), y: 0, width: Math.round(w * 10) / 10, height: Math.round(hh * 10) / 10, src: img.src })
+  const data = loadShape({ shape: 'picture', id: shapeIdFor(vw(app)), z: nextZ(app), x: Math.round((W - w) / 2), y: 0, width: Math.round(w * 10) / 10, height: Math.round(hh * 10) / 10, src: img.src })
   if (!data) return
-  insertShapeAt(app.view, para, data)
-  app.view.focus()
+  insertShapeAt(vw(app), para, data)
+  vw(app).focus()
 }
 
 // --- onglet Format de la forme ----------------------------------------------------------------
 
-const sel = (app: FolioApp): ShapeRef[] => selectedShapes(app.view.state)
+const sel = (app: FolioApp): ShapeRef[] => selectedShapes(vw(app).state)
 /** Des formes sont-elles sélectionnées (onglet Mise en page → Organiser) ? */
 export const hasShapes = (app: FolioApp): boolean => !app.reading && sel(app).length > 0
 const first = (app: FolioApp) => sel(app)[0]?.data
 const editable = (app: FolioApp) => !app.reading && sel(app).length > 0
-const apply = (app: FolioApp, fn: (d: ShapeInline) => ShapeInline) => updateShapes(app.view, sel(app), (d) => (d.shape === 'group' ? { ...d, children: d.children?.map((c) => (c.shape === 'group' ? c : fn(c))) } : fn(d)))
+const apply = (app: FolioApp, fn: (d: ShapeInline) => ShapeInline) => updateShapes(vw(app), sel(app), (d) => (d.shape === 'group' ? { ...d, children: d.children?.map((c) => (c.shape === 'group' ? c : fn(c))) } : fn(d)))
 const without = <K extends keyof ShapeInline>(d: ShapeInline, k: K): ShapeInline => {
   const out = { ...d }
   delete out[k]
@@ -440,10 +444,15 @@ function effectsMenu(app: FolioApp): HTMLElement {
 export function wrapMenu(app: FolioApp): HTMLElement {
   const d = first(app)
   const ic: Record<string, string> = { inline: I.wrapNone, square: I.wrapLeft, topBottom: I.wrapNone, behind: I.wrapBehind, front: I.wrapFront }
+  const floatingSel = sel(app).filter((r) => r.data.wrap !== 'inline')
   return h(
     'div',
     { class: 'fp-pop__list' },
-    ...SHAPE_WRAPS.map((w) => popItem(h('span', { class: 'fp-pop__icon-row' }, icon(ic[w] ?? I.wrapNone), t(`shape.wrap.${w}` as Key)), () => setWrap(app.view, sel(app), w), { 'data-shape-wrap': w, 'aria-checked': String(d?.wrap === w) })),
+    ...SHAPE_WRAPS.map((w) => popItem(h('span', { class: 'fp-pop__icon-row' }, icon(ic[w] ?? I.wrapNone), t(`shape.wrap.${w}` as Key)), () => setWrap(vw(app), sel(app), w), { 'data-shape-wrap': w, 'aria-checked': String(d?.wrap === w) })),
+    h('hr', { class: 'fp-pop__sep' }),
+    // Suivre le texte (le paragraphe d'ancrage) ou rester à sa place sur la page.
+    popItem(t('image.wrap.moveWithText'), () => setFixed(vw(app), sel(app), false), { 'data-shape-fixed': 'move', 'aria-checked': String(!!d && !d.fixed), ...(floatingSel.length ? {} : { disabled: true }) }),
+    popItem(t('image.wrap.fixPosition'), () => setFixed(vw(app), sel(app), true), { 'data-shape-fixed': 'fixed', 'aria-checked': String(!!d?.fixed), ...(floatingSel.length ? {} : { disabled: true }) }),
     ...(pictures(app).length === 1 && sel(app).length === 1 ? [h('hr', { class: 'fp-pop__sep' }), popItem(t('pic.backInText'), () => backInText(app), { 'data-shape-wrap': 'text' })] : []),
   )
 }
@@ -459,7 +468,7 @@ export function positionMenu(app: FolioApp): HTMLElement {
         closePopovers()
         // Une image du texte : elle devient libre, puis se place.
         const r = sel(app)[0] ?? (placeFreely(app) ? sel(app)[0] : undefined)
-        if (r) positionShape(app.view, r, p as PositionPreset)
+        if (r) positionShape(vw(app), r, p as PositionPreset)
       })
       return b
     }),
@@ -467,7 +476,7 @@ export function positionMenu(app: FolioApp): HTMLElement {
   return h(
     'div',
     { class: 'fp-pop__list' },
-    ...(d ? [popItem(t('shape.pos.inline'), () => setWrap(app.view, sel(app), 'inline'), { 'data-position': 'inline', 'aria-checked': String(d.wrap === 'inline') })] : []),
+    ...(d ? [popItem(t('shape.pos.inline'), () => setWrap(vw(app), sel(app), 'inline'), { 'data-position': 'inline', 'aria-checked': String(d.wrap === 'inline') })] : []),
     h('div', { class: 'fp-pop__title' }, t('shape.pos.with')),
     grid,
   )
@@ -478,7 +487,7 @@ let alignTo: 'page' | 'margin' | 'selection' | null = null
 export function alignMenu(app: FolioApp): HTMLElement {
   const refs = sel(app)
   const to = alignTo ?? (refs.length > 1 ? 'selection' : 'margin')
-  const run = (how: AlignHow) => alignShapes(app.view, sel(app), how, to === 'selection' && refs.length < 2 ? 'margin' : to)
+  const run = (how: AlignHow) => alignShapes(vw(app), sel(app), how, to === 'selection' && refs.length < 2 ? 'margin' : to)
   const ics: Record<string, string> = { left: I.alignLeft, center: I.alignCenter, right: I.alignRight, top: I.alignObj, middle: I.alignObj, bottom: I.alignObj, distributeH: I.alignObj, distributeV: I.alignObj }
   const item = (how: AlignHow) => popItem(h('span', { class: 'fp-pop__icon-row' }, icon(ics[how]), t(`shape.align.${how}` as Key)), () => run(how), { 'data-align-shapes': how })
   const rel = (k: 'page' | 'margin' | 'selection', key: Key) =>
@@ -512,15 +521,15 @@ export function groupMenu(app: FolioApp): HTMLElement {
 }
 
 export function groupNow(app: FolioApp): void {
-  if (!groupShapes(app.view, sel(app))) toast(t('shape.groupNeed'), { kind: 'info' })
+  if (!groupShapes(vw(app), sel(app))) toast(t('shape.groupNeed'), { kind: 'info' })
 }
 export function ungroupNow(app: FolioApp): void {
   const r = sel(app)[0]
-  if (r) ungroupShape(app.view, r)
+  if (r) ungroupShape(vw(app), r)
 }
 
 export function rotateMenu(app: FolioApp): HTMLElement {
-  const it = (k: 'right' | 'left' | 'flipV' | 'flipH', ic: string, label: Key) => popItem(h('span', { class: 'fp-pop__icon-row' }, icon(ic), t(label)), () => rotateShapes(app.view, sel(app), k), { 'data-shape-rotate': k })
+  const it = (k: 'right' | 'left' | 'flipV' | 'flipH', ic: string, label: Key) => popItem(h('span', { class: 'fp-pop__icon-row' }, icon(ic), t(label)), () => rotateShapes(vw(app), sel(app), k), { 'data-shape-rotate': k })
   return h('div', { class: 'fp-pop__list' }, it('right', I.rotateRight, 'shape.rotateRight'), it('left', I.rotateLeft, 'shape.rotateLeft'), it('flipV', I.flipV, 'shape.flipV'), it('flipH', I.flipH, 'shape.flipH'))
 }
 
@@ -541,7 +550,7 @@ export function altDialog(app: FolioApp): void {
     body: [h('p', { class: 'fp-muted' }, t('shape.altHelp')), alt],
     actions: [
       { label: t('action.cancel'), value: 'cancel' },
-      { label: t('action.ok'), value: 'ok', primary: true, run: () => void updateShapes(app.view, sel(app).slice(0, 1), (d) => (alt.value.trim() ? { ...d, alt: alt.value.trim().slice(0, 2000) } : without(d, 'alt'))) },
+      { label: t('action.ok'), value: 'ok', primary: true, run: () => void updateShapes(vw(app), sel(app).slice(0, 1), (d) => (alt.value.trim() ? { ...d, alt: alt.value.trim().slice(0, 2000) } : without(d, 'alt'))) },
     ],
   })
 }
@@ -549,8 +558,65 @@ export function altDialog(app: FolioApp): void {
 /** Change la forme choisie (la taille, les couleurs et le texte restent). */
 function changeKind(app: FolioApp, e: Entry): void {
   apply(app, (d) => {
+    // Une image libre ne change pas de nature : elle est rognée selon la forme choisie.
+    if (d.shape === 'picture') return clipped(d, e.kind)
     if (isLineKind(d.shape) !== isLineKind(e.kind)) return d
     return { ...d, shape: e.kind, ...(e.preset ?? {}) }
+  })
+}
+
+/** Une image libre rognée selon une forme fermée (un rectangle : plus de rognage). */
+function clipped(d: ShapeInline, kind: string): ShapeInline {
+  if (d.shape !== 'picture' || !CLIP_KINDS.includes(kind) || kind === 'textBox') return d
+  const out = { ...d }
+  if (kind === 'rect') delete out.clip
+  else out.clip = kind
+  return out
+}
+
+/** Rogner selon une forme : l'image libre choisie, ou l'image du texte (qui devient libre, à sa place). */
+export function cropToShape(app: FolioApp, kind: string): void {
+  if (!pictures(app).length && !placeFreely(app)) return
+  updateShapes(vw(app), pictures(app), (d) => clipped(d, kind))
+}
+
+/** La galerie « Rogner selon une forme » : les formes fermées seulement. */
+export function cropShapeGallery(app: FolioApp): HTMLElement {
+  const g = shapesGallery(app, (e) => cropToShape(app, e.kind))
+  for (const b of Array.from(g.querySelectorAll<HTMLElement>('[data-shape-kind]'))) if (!CLIP_KINDS.includes(b.dataset.shapeKind ?? '')) b.remove()
+  for (const sec of Array.from(g.querySelectorAll<HTMLElement>('.fp-shapes__cat'))) if (!sec.querySelector('[data-shape-kind]')) sec.remove()
+  return g
+}
+
+/**
+ * Remplissage → Image : la forme devient une image libre rognée selon elle (même place,
+ * même taille, même contour). Une forme qui contient du texte le garderait mal : pas pour elle.
+ */
+export async function fillWithPicture(app: FolioApp): Promise<void> {
+  const refs = sel(app).filter((r) => CLIP_KINDS.includes(r.data.shape) && !r.data.blocks?.length)
+  if (!refs.length) return void toast(t('shape.fillPictureNeed'), { kind: 'info' })
+  const file = await pickFile('image/*')
+  if (!file) return
+  let img: Awaited<ReturnType<typeof prepareFile>>
+  try {
+    img = await prepareFile(file, settings().reduceImages)
+  } catch (e) {
+    toast(t(e instanceof Error && e.message === 'too-large' ? 'image.tooLarge' : 'image.unreadable'), { kind: 'error' })
+    return
+  }
+  updateShapes(vw(app), refs, (d) => {
+    const out: ShapeInline = { type: 'shape', shape: 'picture', id: d.id, x: d.x, y: d.y, width: d.width, height: d.height, src: img.src, fill: 'none', line: d.line ?? 'none', lineWidth: d.lineWidth ?? 1 }
+    for (const k of ['name', 'rotate', 'flip', 'wrap', 'z', 'fixed', 'alt', 'hidden', 'dash'] as const) if (d[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = d[k]
+    if (d.shadow) out.shadow = true
+    if (d.shape !== 'rect') out.clip = d.shape
+    // Une image remplit toute la forme : ses proportions décident du rognage (comme « remplir »).
+    if (img.width && img.height && d.width && d.height) {
+      const kImg = img.width / img.height
+      const kBox = d.width / d.height
+      const cut = kImg > kBox ? ((1 - kBox / kImg) / 2) * 100 : ((1 - kImg / kBox) / 2) * 100
+      if (cut > 0.5) out.crop = kImg > kBox ? { top: 0, bottom: 0, left: Math.round(cut * 10) / 10, right: Math.round(cut * 10) / 10 } : { left: 0, right: 0, top: Math.round(cut * 10) / 10, bottom: Math.round(cut * 10) / 10 }
+    }
+    return out
   })
 }
 
@@ -559,7 +625,7 @@ function sizeField(app: FolioApp, id: string, label: string, ic: string, key: 'w
   input.addEventListener('change', () => {
     const v = Number(input.value)
     if (!Number.isFinite(v) || v < 0) return
-    updateShapes(app.view, sel(app), (d) => ({ ...d, [key]: Math.min(3000, Math.round(v * 10) / 10) }))
+    updateShapes(vw(app), sel(app), (d) => ({ ...d, [key]: Math.min(3000, Math.round(v * 10) / 10) }))
   })
   return {
     el: h('label', { class: 'fp-rb-field' }, icon(ic), input, h('span', { class: 'fp-rb-unit' }, 'pt')),
@@ -593,7 +659,7 @@ export function shapeGroups(app: FolioApp): Group[] {
       controls: [
         dropdown({ id: 'shape-gallery', label: t('rb.shapes'), icon: I.shapes, large: true, menu: () => shapesGallery(app) }),
         col(
-          dropdown({ id: 'shape-change', label: t('shape.change'), icon: I.shapes, text: () => t('shape.change'), enabled: () => on() && !sel(app).some((r) => r.data.shape === 'picture'), menu: () => shapesGallery(app, (e) => changeKind(app, e)) }),
+          dropdown({ id: 'shape-change', label: t('shape.change'), icon: I.shapes, text: () => t('shape.change'), enabled: on, menu: () => (pictures(app).length === sel(app).length ? cropShapeGallery(app) : shapesGallery(app, (e) => changeKind(app, e))) }),
           button({ id: 'shape-textbox', label: t('shape.drawTextBox'), icon: I.textBox, text: true, run: () => startDrawing(app, ENTRIES.find((e) => e.key === 'textBox')!) }),
         ),
       ],
@@ -611,7 +677,24 @@ export function shapeGroups(app: FolioApp): Group[] {
           menu: () => h('div', { class: 'fp-shape-stylegrid' }, ...(['solid', 'light', 'outline'] as const).flatMap((k) => STYLE_COLORS.map((c) => styleSwatch(app, c, k)))),
         }),
         col(
-          dropdown({ id: 'shape-fill', label: t('shape.fill'), icon: I.highlight, text: () => t('shape.fill'), enabled: on, menu: () => colorPalette({ theme: app.theme, current: first(app)?.fill && first(app)?.fill !== 'none' ? first(app)!.fill! : null, noneLabel: t('shape.noFill'), onPick: (c) => apply(app, (x) => (isLineKind(x.shape) ? x : { ...x, fill: c ?? 'none' })) }) }),
+          dropdown({
+            id: 'shape-fill',
+            label: t('shape.fill'),
+            icon: I.highlight,
+            text: () => t('shape.fill'),
+            enabled: on,
+            menu: () =>
+              h(
+                'div',
+                { class: 'fp-pop__list' },
+                colorPalette({ theme: app.theme, current: first(app)?.fill && first(app)?.fill !== 'none' ? first(app)!.fill! : null, noneLabel: t('shape.noFill'), onPick: (c) => apply(app, (x) => (isLineKind(x.shape) ? x : { ...x, fill: c ?? 'none' })) }),
+                h('hr', { class: 'fp-pop__sep' }),
+                popItem(h('span', { class: 'fp-pop__icon-row' }, icon(I.image), t('shape.fillPicture')), () => void fillWithPicture(app), {
+                  'data-fill': 'picture',
+                  ...(sel(app).some((r) => CLIP_KINDS.includes(r.data.shape) && !r.data.blocks?.length) ? {} : { disabled: true, title: t('shape.fillPictureNeed') }),
+                }),
+              ),
+          }),
           dropdown({ id: 'shape-outline', label: t('shape.outline'), icon: I.border, text: () => t('shape.outline'), enabled: on, menu: () => outlineMenu(app) }),
           dropdown({ id: 'shape-effects', label: t('shape.effects'), icon: I.effects, text: () => t('shape.effects'), enabled: on, menu: () => effectsMenu(app) }),
         ),
@@ -631,6 +714,7 @@ export function shapeGroups(app: FolioApp): Group[] {
         })(),
         PFX.corrections(app),
         col(PFX.pictureColor(app), PFX.artistic(app), PFX.transparency(app)),
+        dropdown({ id: 'picture-crop-shape', label: t('pic.cropToShape'), icon: I.crop, large: true, enabled: () => on() && pictures(app).length > 0, menu: () => cropShapeGallery(app) }),
         button({ id: 'picture-back-in-text', label: t('pic.backInText'), icon: I.wrapNone, large: true, enabled: () => on() && pictures(app).length === 1 && sel(app).length === 1, run: () => backInText(app) }),
       ],
     },
@@ -676,15 +760,48 @@ export function shapeGroups(app: FolioApp): Group[] {
 }
 
 export function arrangeSplit(app: FolioApp, id: string, label: Key, ic: string, one: StackMove, all: StackMove, allLabel: Key): Ctl {
+  // Une image du texte : elle devient libre (même place), puis change de rang.
+  const go = (how: StackMove) => {
+    if (!sel(app).length && !placeFreely(app)) return
+    restack(vw(app), sel(app), how)
+  }
   return split({
     id,
     label: t(label),
     icon: ic,
     text: true,
-    enabled: () => editable(app),
-    run: () => restack(app.view, sel(app), one),
-    menu: () => h('div', { class: 'fp-pop__list' }, popItem(t(label), () => restack(app.view, sel(app), one), { 'data-stack': one }), popItem(t(allLabel), () => restack(app.view, sel(app), all), { 'data-stack': all })),
+    enabled: () => editable(app) || (!app.reading && !!figureAt(vw(app).state)),
+    run: () => go(one),
+    menu: () => h('div', { class: 'fp-pop__list' }, popItem(t(label), () => go(one), { 'data-stack': one }), popItem(t(allLabel), () => go(all), { 'data-stack': all })),
   })
+}
+
+/** Avancer ou reculer depuis l'onglet de l'image (un simple bouton : la place y est comptée). */
+export function arrangeButton(app: FolioApp, id: string, label: Key, ic: string, how: StackMove): Ctl {
+  return button({
+    id,
+    label: t(label),
+    icon: ic,
+    text: true,
+    enabled: () => editable(app) || (!app.reading && !!figureAt(vw(app).state)),
+    run: () => {
+      if (!sel(app).length && !placeFreely(app)) return
+      restack(vw(app), sel(app), how)
+    },
+  })
+}
+
+/** Grouper depuis l'onglet de l'image : elle devient libre et sélectionnée ; Maj+clic ajoute les autres objets. */
+export function pictureGroupMenu(app: FolioApp): HTMLElement {
+  if (sel(app).length) return groupMenu(app)
+  return h(
+    'div',
+    { class: 'fp-pop__list' },
+    popItem(h('span', { class: 'fp-pop__icon-row' }, icon(I.groupObj), t('shape.group')), () => {
+      if (placeFreely(app)) toast(t('pic.groupHint'), { kind: 'info', timeout: 8000 })
+    }, { 'data-group': 'group' }),
+    popItem(h('span', { class: 'fp-pop__icon-row' }, icon(I.groupObj), t('shape.ungroup')), () => undefined, { 'data-group': 'ungroup', disabled: true }),
+  )
 }
 
 // --- volet Sélection -------------------------------------------------------------------------
@@ -701,8 +818,8 @@ export class SelectionPane {
     const close = h('button', { type: 'button', class: 'fp-iconbtn', 'aria-label': t('pane.close'), title: t('pane.close'), onclick: () => this.toggle(false) }, icon(ICONS.close))
     const showAll = h('button', { type: 'button', class: 'fp-btn fp-btn--small', 'data-pane': 'show-all', onclick: () => this.setAll(false) }, t('pane.showAll'))
     const hideAll = h('button', { type: 'button', class: 'fp-btn fp-btn--small', 'data-pane': 'hide-all', onclick: () => this.setAll(true) }, t('pane.hideAll'))
-    const forward = h('button', { type: 'button', class: 'fp-iconbtn', 'data-pane': 'forward', 'aria-label': t('shape.forward'), title: t('shape.forward'), onclick: () => restack(app.view, sel(app), 'forward') }, icon(I.arrowUp))
-    const backward = h('button', { type: 'button', class: 'fp-iconbtn', 'data-pane': 'backward', 'aria-label': t('shape.backward'), title: t('shape.backward'), onclick: () => restack(app.view, sel(app), 'backward') }, icon(I.arrowDown))
+    const forward = h('button', { type: 'button', class: 'fp-iconbtn', 'data-pane': 'forward', 'aria-label': t('shape.forward'), title: t('shape.forward'), onclick: () => restack(vw(app), sel(app), 'forward') }, icon(I.arrowUp))
+    const backward = h('button', { type: 'button', class: 'fp-iconbtn', 'data-pane': 'backward', 'aria-label': t('shape.backward'), title: t('shape.backward'), onclick: () => restack(vw(app), sel(app), 'backward') }, icon(I.arrowDown))
     this.el = h(
       'aside',
       { class: 'fp-selpane', id: 'fp-selpane', 'aria-label': t('pane.title'), hidden: true },
@@ -723,13 +840,13 @@ export class SelectionPane {
   }
 
   private setAll(hidden: boolean): void {
-    updateShapes(this.app.view, allShapes(this.app.view.state.doc), (d) => (hidden ? { ...d, hidden: true } : without(d, 'hidden')))
+    updateShapes(vw(this.app), allShapes(vw(this.app).state.doc), (d) => (hidden ? { ...d, hidden: true } : without(d, 'hidden')))
   }
 
   render(): void {
     if (this.el.hidden) return
-    const doc = this.app.view.state.doc
-    const chosen = new Set(selectedShapes(this.app.view.state).map((s) => s.data.id))
+    const doc = vw(this.app).state.doc
+    const chosen = new Set(selectedShapes(vw(this.app).state).map((s) => s.data.id))
     const ranks = stackRanks(doc)
     const all = allShapes(doc).sort((a, b) => ranks.get(b.data.id)! - ranks.get(a.data.id)!)
     const key = JSON.stringify([all.map((s) => [s.data.id, s.data.name, s.data.hidden, s.data.shape]), [...chosen], this.renaming])
@@ -746,7 +863,7 @@ export class SelectionPane {
         const eye = h('button', { type: 'button', class: 'fp-iconbtn fp-selpane__eye', 'data-pane': 'eye', 'aria-label': t(s.data.hidden ? 'pane.show' : 'pane.hide'), title: t(s.data.hidden ? 'pane.show' : 'pane.hide'), 'aria-pressed': String(!s.data.hidden) }, icon(s.data.hidden ? I.eyeOff : I.eye))
         eye.addEventListener('click', (e) => {
           e.stopPropagation()
-          updateShapes(this.app.view, [s], (d) => (d.hidden ? without(d, 'hidden') : { ...d, hidden: true }))
+          updateShapes(vw(this.app), [s], (d) => (d.hidden ? without(d, 'hidden') : { ...d, hidden: true }))
         })
         const text =
           this.renaming === s.data.id
@@ -756,7 +873,7 @@ export class SelectionPane {
                   if (this.renaming !== s.data.id) return
                   this.renaming = null
                   const v = input.value.trim()
-                  if (keep && v && v !== label) updateShapes(this.app.view, allShapes(this.app.view.state.doc).filter((x) => x.data.id === s.data.id), (d) => ({ ...d, name: v.slice(0, 200) }))
+                  if (keep && v && v !== label) updateShapes(vw(this.app), allShapes(vw(this.app).state.doc).filter((x) => x.data.id === s.data.id), (d) => ({ ...d, name: v.slice(0, 200) }))
                   else this.render()
                 }
                 input.addEventListener('keydown', (e) => {
@@ -775,14 +892,14 @@ export class SelectionPane {
         const li = h('li', { class: 'fp-selpane__item' + (chosen.has(s.data.id) ? ' is-selected' : '') + (s.data.hidden ? ' is-hidden' : ''), role: 'option', 'aria-selected': String(chosen.has(s.data.id)), 'data-shape-id': s.data.id, draggable: 'true', title: t('pane.rename') }, text, eye)
         li.addEventListener('click', (e) => {
           if ((e.target as Element).closest('input')) return
-          const r = allShapes(this.app.view.state.doc).find((x) => x.data.id === s.data.id)
+          const r = allShapes(vw(this.app).state.doc).find((x) => x.data.id === s.data.id)
           if (!r) return
           if (e.shiftKey || e.ctrlKey || e.metaKey) {
-            const multi = new Set(selectedShapes(this.app.view.state).map((x) => x.data.id))
+            const multi = new Set(selectedShapes(vw(this.app).state).map((x) => x.data.id))
             multi.add(r.data.id)
-            this.app.view.dispatch(this.app.view.state.tr.setSelection(NodeSelection.create(this.app.view.state.doc, r.pos)).setMeta(shapesKey, { multi: [...multi], grabbed: r.data.id }))
-          } else this.app.view.dispatch(this.app.view.state.tr.setSelection(NodeSelection.create(this.app.view.state.doc, r.pos)).setMeta(shapesKey, { multi: [], grabbed: r.data.id }).scrollIntoView())
-          this.app.view.focus()
+            vw(this.app).dispatch(vw(this.app).state.tr.setSelection(NodeSelection.create(vw(this.app).state.doc, r.pos)).setMeta(shapesKey, { multi: [...multi], grabbed: r.data.id }))
+          } else vw(this.app).dispatch(vw(this.app).state.tr.setSelection(NodeSelection.create(vw(this.app).state.doc, r.pos)).setMeta(shapesKey, { multi: [], grabbed: r.data.id }).scrollIntoView())
+          vw(this.app).focus()
         })
         li.addEventListener('dblclick', () => {
           this.renaming = s.data.id
@@ -809,7 +926,7 @@ export class SelectionPane {
 
   /** Glisser dans la liste : la forme prend la place (dans la pile) de celle où on la lâche. */
   private reorder(id: string, onto: string): void {
-    const doc = this.app.view.state.doc
+    const doc = vw(this.app).state.doc
     const ranks = stackRanks(doc)
     const top = allShapes(doc).sort((a, b) => ranks.get(b.data.id)! - ranks.get(a.data.id)!).map((s) => s.data.id)
     const from = top.indexOf(id)
@@ -817,7 +934,7 @@ export class SelectionPane {
     top.splice(from, 1)
     top.splice(to, 0, id)
     const z = new Map(top.map((x, i) => [x, top.length - 1 - i]))
-    updateShapes(this.app.view, allShapes(doc), (d) => ({ ...d, z: z.get(d.id)! }))
+    updateShapes(vw(this.app), allShapes(doc), (d) => ({ ...d, z: z.get(d.id)! }))
   }
 }
 
@@ -829,6 +946,3 @@ export function toggleSelectionPane(app: FolioApp, show?: boolean): void {
   pane?.toggle(show)
   app.notifyUi()
 }
-
-/** Pour les tests et le menu contextuel : déplacer les formes choisies. */
-export const nudge = (app: FolioApp, dx: number, dy: number) => moveShapes(app.view, sel(app), dx, dy)

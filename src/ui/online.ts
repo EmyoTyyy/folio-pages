@@ -17,7 +17,6 @@ import { canDictate, Dictation, spokenToText } from '../online/dictate'
 import { downloadFamily, GOOGLE_FONTS, isFamilyName, type FontCategory } from '../online/fonts'
 import { cleanTerm, definitions, wikipediaSummary, type Definitions, type Summary } from '../online/lookup'
 import { creditOf, downloadPicture, searchPictures, type OnlinePicture } from '../online/pictures'
-import { settings } from '../settings'
 import { reportDialog, reportSummary, writeClipboard } from './actions'
 import { openDialog, toast } from './dialog'
 import { h, icon } from './dom'
@@ -486,7 +485,6 @@ export class LookupPane {
 
 let lookupPane: LookupPane | null = null
 export const setLookupPane = (p: LookupPane): void => void (lookupPane = p)
-export const getLookupPane = (): LookupPane | null => lookupPane
 
 /** Révision → Synonymes (Maj+F7), Références → Rechercher, clic droit → Rechercher. */
 export function lookUp(app: FolioApp, mode: 'search' | 'thesaurus'): void {
@@ -588,6 +586,3 @@ function row(label: string, control: HTMLElement, hint?: string): HTMLElement {
   control.id = id
   return h('div', { class: 'fp-form__row' }, h('label', { class: 'fp-label', for: id }, label), control, hint ? h('p', { class: 'fp-form__hint' }, hint) : null)
 }
-
-/** Préférence non utilisée ailleurs : rien ne part sans geste (rappel pour les tests). */
-export const onlineAllowed = (): boolean => !settings().offline

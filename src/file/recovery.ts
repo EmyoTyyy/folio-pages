@@ -43,9 +43,6 @@ async function pickBackend(): Promise<'idb' | 'local' | 'none'> {
   }
 }
 
-/** Où la copie de secours est gardée, pour l'afficher et pour les tests. */
-export const recoveryBackend = () => pickBackend()
-
 export async function putSnapshot(s: Snapshot): Promise<boolean> {
   const b = await pickBackend()
   if (b === 'idb') return idbPut(STORES.recovery, s)

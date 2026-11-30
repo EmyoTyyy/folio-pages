@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { DICT } from '../../src/i18n/dict'
 import { LANGUAGES, setLang, t } from '../../src/i18n/i18n'
@@ -29,8 +31,12 @@ describe('dictionnaire', () => {
   })
 
   it('un code de problème de validation a toujours son message', async () => {
-    const codes = ['unknown-field', 'wrong-type', 'invalid-value', 'missing-field', 'too-many-items', 'too-deep', 'too-large', 'unknown-block-type', 'unsafe-link', 'empty-run', 'coerced', 'clamped', 'truncated', 'block-converted', 'level-adjusted', 'several-sources', 'markdown-ignored', 'format-missing', 'format-unknown', 'version-newer', 'id-minted', 'cell-flattened', 'json-repaired']
-    for (const c of codes) expect(DICT).toHaveProperty(`issue.${c}`)
+    // Tous les codes du type IssueCode (lus dans la source : une liste écrite ici en oubliait).
+    const src = readFileSync(fileURLToPath(new URL('../../src/format/dsl.ts', import.meta.url)), 'utf8')
+    const union = /export type IssueCode =([\s\S]*?)\n\n/.exec(src)![1]
+    const codes = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).filter((c) => c !== 'import-loss')
+    expect(codes.length).toBeGreaterThan(30)
+    for (const c of codes) expect(DICT, c).toHaveProperty(`issue.${c}`)
     const jsonCodes = ['unexpected-end', 'unexpected-char', 'trailing-comma', 'unterminated-string', 'bad-escape', 'control-char', 'expected-colon', 'expected-comma', 'expected-key', 'trailing-content', 'too-deep', 'empty']
     for (const c of jsonCodes) expect(DICT).toHaveProperty(`jsonErr.${c}`)
   })

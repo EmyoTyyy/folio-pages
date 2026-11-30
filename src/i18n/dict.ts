@@ -22,7 +22,6 @@ type Entry = string | { one: string; other: string }
 type Row = { fr: Entry; en: Entry }
 
 const BASE_DICT = {
-  'app.name': { fr: 'Folio Pages', en: 'Folio Pages' },
   'title.placeholder': { fr: 'Document sans titre', en: 'Untitled document' },
   'title.label': { fr: 'Titre du document', en: 'Document title' },
   'editor.label': { fr: 'Contenu du document', en: 'Document content' },
@@ -46,7 +45,6 @@ const BASE_DICT = {
     fr: 'Copie téléchargée : « {name} ». Gardez cette copie, elle remplace l’ancien fichier.',
     en: 'Copy downloaded: “{name}”. Keep this copy — it replaces the old file.',
   },
-  'save.savedToast': { fr: 'Enregistré dans « {name} »', en: 'Saved in “{name}”' },
   'save.failed': { fr: 'L’enregistrement a échoué : {message}', en: 'Saving failed: {message}' },
   'save.permissionDenied': {
     fr: 'Folio Pages n’a pas reçu l’autorisation d’écrire dans le fichier.',
@@ -149,6 +147,12 @@ const BASE_DICT = {
   'issue.too-large': { fr: 'document trop grand : la fin est ignorée', en: 'document too large: the end is ignored' },
   'issue.unknown-block-type': { fr: 'type de bloc inconnu « {detail} »', en: 'unknown block type “{detail}”' },
   'issue.unsafe-link': { fr: 'lien refusé « {detail} » (le texte est gardé)', en: 'link refused “{detail}” (the text is kept)' },
+  'issue.unsafe-image': { fr: 'image refusée « {detail} » (seules les images du fichier, en data:, ou les adresses https:// sont acceptées)', en: 'picture refused “{detail}” (only pictures in the file, as data:, or https:// addresses are accepted)' },
+  'issue.asset-missing': {
+    fr: 'image introuvable « {detail} » : aucune ressource de ce nom dans « assets » (pour un document d’un fichier à plusieurs documents, dans les siennes ou celles du fichier)',
+    en: 'picture not found “{detail}”: no resource of that name in “assets” (for a document in a file with several documents, in its own or the file’s)',
+  },
+  'issue.style-unknown': { fr: 'style inconnu « {detail} » : le style Normal est utilisé', en: 'unknown style “{detail}”: the Normal style is used' },
   'issue.empty-run': { fr: 'morceau de texte vide', en: 'empty run of text' },
   'issue.coerced': { fr: 'valeur convertie ({detail})', en: 'value converted ({detail})' },
   'issue.clamped': { fr: 'valeur ramenée dans les limites ({detail})', en: 'value brought within limits ({detail})' },

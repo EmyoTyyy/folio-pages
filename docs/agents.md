@@ -329,8 +329,18 @@ the text (`top`, `middle`, `bottom`), `alt` (what the shape shows), and
 (`"shape": "group"`) holds `children` placed from its top-left corner. A
 picture placed freely is `"shape": "picture"` with `src` (`"asset:<id>"` or a
 `data:image/…` URI), `alt`, and optionally `crop` and `adjust` as for an
-`image` block; the text goes around it (`square`) unless `wrap` says otherwise.
-Use an `image` block for a picture that sits on its own line with a caption.
+`image` block, and `clip` to crop it to a shape (`"ellipse"`, `"heart"`,
+`"star5"`, `"roundRect"`… any closed shape name); the text goes around it
+(`square`) unless `wrap` says otherwise. Use an `image` block for a picture that
+sits on its own line with a caption.
+
+`"fixed": true` gives a shape or a free picture a **fixed position on the
+page**: `y` is then counted from the top edge of the page instead of the top of
+its paragraph, so it stays put when the text above it changes (it stays on the
+page of its paragraph). Shapes and free pictures also go in **headers and
+footers** (`headers`/`footers` blocks): a logo next to the title, a coloured
+band, or a full-page background picture with `"wrap": "behind"` and
+`"fixed": true`.
 
 ```json
 {
@@ -497,8 +507,14 @@ stretch the picture on purpose), and `adjust` for corrections and effects:
 `brightness` and `contrast` (−100 to 100), `saturation` (0 to 400, 100 is
 unchanged), `recolor` (`"grayscale"`, `"sepia"`, `"washout"`, `"blackwhite"`),
 `artistic` (`"blur"`, `"pencil"`, `"negative"`), `transparency` (0 to 95),
-`shadow` (`true`), `glow` (a colour), `softEdges` (points) and `reflection`
-(10 to 100: the share of the picture's height reflected below it).
+`shadow` (`true`), `glow` (a colour), `softEdges` (points), `reflection`
+(10 to 100: the share of the picture's height reflected below it) and
+`transparent` (`"#rrggbb"`: that colour becomes see-through, for example the
+plain white background of a logo). With `"wrap": "tight"` or `"through"`,
+`wrapPoints` is the outline the text follows, drawn by hand: at least three
+`[x, y]` points, each from 0 to 1 of the picture's width and height, clockwise
+(`[[0.1, 0], [1, 0.2], [0.9, 1], [0, 0.8]]`). Leave it out to follow the
+picture's own outline.
 
 **Watermark and hyphenation.** A top-level `watermark` puts a text or a picture
 behind the text of every page; `"hyphenate": true` splits long words at the

@@ -23,6 +23,8 @@ export interface ContourInput {
   crop: Crop | null
   rotate: number
   flip: string | null
+  /** Points d'habillage modifiés à la main (0 à 1 du cadre) : le contour suit ce polygone, et non l'image. */
+  points?: [number, number][] | null
 }
 
 /** Nombre de bandes au plus : assez pour suivre un contour, peu pour un polygone léger. */
@@ -81,19 +83,21 @@ export function contourPoints(ext: (number | null)[], o: Omit<ContourInput, 'img
   return pts
 }
 
-/** La valeur de shape-outside, ou null si l'image n'est pas lisible (pas encore chargée). */
-export function contourShape(o: ContourInput): string | null {
-  const { img, frameW, frameH } = o
-  if (!img.complete || !img.naturalWidth || frameW < 4 || frameH < 4) return null
-  const k = Math.min(1, 200 / Math.max(frameW, frameH))
-  const cw = Math.max(4, Math.round(frameW * k))
-  const ch = Math.max(4, Math.round(frameH * k))
+/** Le cadre affiché en petit, dessiné dans un canevas (l'image, ou le polygone des points d'habillage). */
+function drawFrame(o: Omit<ContourInput, 'offX' | 'offY' | 'boxW' | 'boxH' | 'side'>, cw: number, ch: number): CanvasRenderingContext2D | null {
   const canvas = document.createElement('canvas')
   canvas.width = cw
   canvas.height = ch
   const g = canvas.getContext('2d', { willReadFrequently: true })
   if (!g) return null
-  // Même géométrie que le cadre : boîte intérieure centrée, tournée, retournée ; image rognée dedans.
+  if (o.points && o.points.length >= 3) {
+    g.fillStyle = '#000'
+    g.beginPath()
+    o.points.forEach(([x, y], i) => (i ? g.lineTo(x * cw, y * ch) : g.moveTo(x * cw, y * ch)))
+    g.closePath()
+    g.fill()
+    return g
+  }
   const crop = o.crop ?? { top: 0, right: 0, bottom: 0, left: 0 }
   const fw = 1 - (crop.left + crop.right) / 100
   const fh = 1 - (crop.top + crop.bottom) / 100
@@ -104,8 +108,50 @@ export function contourShape(o: ContourInput): string | null {
   g.rotate(((o.rotate || 0) * Math.PI) / 180)
   g.scale(o.flip?.includes('h') ? -1 : 1, o.flip?.includes('v') ? -1 : 1)
   g.translate(-iw / 2, -ih / 2)
+  g.drawImage(o.img, (-crop.left / fw / 100) * iw, (-crop.top / fh / 100) * ih, iw / fw, ih / fh)
+  return g
+}
+
+/**
+ * Le contour de départ des points d'habillage : le bord des pixels opaques de chaque côté
+ * (une image opaque : son rectangle), en points de 0 à 1 du cadre, dans le sens des aiguilles d'une montre.
+ */
+export function outlinePoints(o: Omit<ContourInput, 'offX' | 'offY' | 'boxW' | 'boxH' | 'side' | 'points'>, bands = 12): [number, number][] {
+  const rect: [number, number][] = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]]
+  if (!o.img.complete || !o.img.naturalWidth) return rect
   try {
-    g.drawImage(img, (-crop.left / fw / 100) * iw, (-crop.top / fh / 100) * ih, iw / fw, ih / fh)
+    const cw = 120
+    const ch = Math.max(8, Math.round((120 * o.frameH) / Math.max(1, o.frameW)))
+    const g = drawFrame(o, cw, ch)
+    if (!g) return rect
+    const data = g.getImageData(0, 0, cw, ch).data
+    const right = opaqueExtents(data, cw, ch, bands, 'left')
+    const left = opaqueExtents(data, cw, ch, bands, 'right')
+    if (right.every((e) => e === null)) return rect
+    const r2 = (v: number) => Math.round(v * 1000) / 1000
+    const pts: [number, number][] = []
+    right.forEach((e, i) => e !== null && pts.push([r2(e), r2((i + 0.5) / bands)]))
+    for (let i = bands - 1; i >= 0; i--) if (left[i] !== null) pts.push([r2(left[i]!), r2((i + 0.5) / bands)])
+    // Tout opaque (une photo) : le rectangle, plus simple à modifier.
+    if (right.every((e) => e !== null && e > 0.97) && left.every((e) => e !== null && e < 0.03)) return rect
+    return pts.length >= 3 ? pts : rect
+  } catch {
+    return rect
+  }
+}
+
+/** La valeur de shape-outside, ou null si l'image n'est pas lisible (pas encore chargée). */
+export function contourShape(o: ContourInput): string | null {
+  const { img, frameW, frameH } = o
+  const custom = !!o.points && o.points.length >= 3
+  if ((!custom && (!img.complete || !img.naturalWidth)) || frameW < 4 || frameH < 4) return null
+  const k = Math.min(1, 200 / Math.max(frameW, frameH))
+  const cw = Math.max(4, Math.round(frameW * k))
+  const ch = Math.max(4, Math.round(frameH * k))
+  try {
+    // Même géométrie que le cadre : boîte intérieure centrée, tournée, retournée ; image rognée dedans.
+    const g = drawFrame(o, cw, ch)
+    if (!g) return null
     const data = g.getImageData(0, 0, cw, ch).data
     const ext = opaqueExtents(data, cw, ch, Math.min(BANDS, ch), o.side)
     return `polygon(${contourPoints(ext, o)

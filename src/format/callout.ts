@@ -23,9 +23,6 @@ export const CALLOUT_COLORS: Record<CalloutKind, { bar: string; fill: string }> 
   caution: { bar: '#c0392b', fill: '#fbeaea' },
 }
 
-/** Symbole du type, là où une icône n'est pas possible (texte, .docx, .odt). */
-export const CALLOUT_SYMBOLS: Record<CalloutKind, string> = { note: 'ℹ', tip: '✦', important: '❗', warning: '⚠', caution: '⛔' }
-
 /** Style de tableau .docx d'un encadré (« FolioCalloutNote »…), et l'inverse. */
 export const calloutStyleId = (kind: CalloutKind): string => `FolioCallout${kind[0].toUpperCase()}${kind.slice(1)}`
 export function calloutKindOfStyle(id: string | null | undefined): CalloutKind | null {

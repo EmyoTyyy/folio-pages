@@ -2,6 +2,7 @@
 // onglets contextuels Tableau et Image. Chaque contrôle sait se mettre à jour
 // d'après l'état de l'éditeur (gras actif, police courante, style…).
 
+import { selectingObjects, toggleSelectObjects } from './objectselect'
 import * as WIN from './windows'
 import * as CH from './chart'
 import { textDirectionMenu } from './direction'
@@ -73,7 +74,7 @@ import { colorPalette, highlightPalette } from './palette'
 import * as P from './panels'
 import * as PL from './piclayout'
 import * as SH from './shapes'
-import { selectedShapes } from '../editor/shapes'
+import { selectedShapes, setFixed } from '../editor/shapes'
 import * as WT from './writetools'
 import * as SN from './snippets'
 import * as GL from './glossary'
@@ -537,13 +538,6 @@ function soon(o: { id: string; label: string; icon?: string; large?: boolean; te
   return { el: b }
 }
 
-/** Une entrée de menu à venir, grisée. */
-function soonItem(label: string): HTMLElement {
-  const it = popItem(label, () => undefined, { 'data-soon': '', 'aria-disabled': 'true' })
-  it.classList.add('is-soon')
-  it.title = t('soon', { label })
-  return it
-}
 
 /** Une case à cocher (Affichage → Afficher). */
 function check(o: { id: string; label: string; get: () => boolean; set: (v: boolean) => void; soon?: boolean }): Ctl {
@@ -1002,7 +996,7 @@ function editingGroup(app: FolioApp): Group {
               'div',
               { class: 'fp-pop__list' },
               popItem(t('menu.selectAll'), () => app.selectAll(), { 'data-select': 'all' }),
-              soonItem(t('rb.selectObjects')),
+              popItem(t('rb.selectObjects'), () => toggleSelectObjects(app), { 'data-select': 'objects', 'aria-checked': String(selectingObjects()) }),
               popItem(t('rb.selectSimilar'), () => NT.selectSimilar(app), { 'data-select': 'similar' }),
             ),
         }),
@@ -1378,10 +1372,13 @@ function wrapMenu(app: FolioApp): HTMLElement {
     h('hr', { class: 'fp-pop__sep' }),
     // Hors du texte : l'image devient libre (comme une forme), à la même place.
     popItem(h('span', { class: 'fp-pop__icon-row' }, icon(I.wrapFront), t('pic.placeFreely')), () => SH.placeFreely(app), { 'data-wrap-option': 'free', ...(f ? {} : { 'aria-disabled': 'true' }) }),
-    soonItem(t('image.wrap.editPoints')),
-    // L'image suit toujours son paragraphe ; une position fixe sur la page viendra avec les objets libres.
+    // Modifier les points d'habillage : l'image passe en habillage rapproché si besoin.
+    popItem(t('image.wrap.editPoints'), () => P.startWrapEdit(app), { 'data-wrap-option': 'points', ...(f ? {} : { 'aria-disabled': 'true' }) }),
+    // Une image du texte suit toujours son paragraphe ; fixée sur la page, elle devient libre (à sa place).
     popItem(t('image.wrap.moveWithText'), () => undefined, { 'data-wrap-option': 'move', 'aria-checked': 'true' }),
-    soonItem(t('image.wrap.fixPosition')),
+    popItem(t('image.wrap.fixPosition'), () => {
+      if (SH.placeFreely(app)) setFixed(app.view, selectedShapes(app.view.state), true)
+    }, { 'data-wrap-option': 'fixed', ...(f ? {} : { 'aria-disabled': 'true' }) }),
     h('hr', { class: 'fp-pop__sep' }),
     popItem(
       t('image.wrap.setDefault'),
@@ -2450,7 +2447,8 @@ function imageGroups(app: FolioApp): Group[] {
       id: 'image-adjust',
       label: t('ribbon.imageAdjust'),
       controls: [
-        soon({ id: 'remove-bg', label: t('rb.removeBg'), icon: I.removeBg, large: true }),
+        // À la place de la suppression d'arrière-plan (qui demanderait un modèle d'IA) : la couleur transparente.
+        button({ id: 'set-transparent', label: t('rb.transparentColor'), icon: I.removeBg, large: true, run: () => PFX.pickTransparent(app) }),
         PFX.corrections(app),
         col(PFX.pictureColor(app), PFX.artistic(app), PFX.transparency(app)),
         col(
@@ -2523,13 +2521,13 @@ function imageGroups(app: FolioApp): Group[] {
         dropdown({ id: 'image-position', label: t('rb.position'), icon: I.position, large: true, menu: () => SH.positionMenu(app) }),
         dropdown({ id: 'image-wrap', label: t('rb.wrapText'), icon: I.wrapRight, large: true, menu: () => wrapMenu(app) }),
         col(
-          soon({ id: 'image-forward', label: t('rb.bringForward'), icon: I.bringForward, text: true, drop: true }),
-          soon({ id: 'image-backward', label: t('rb.sendBackward'), icon: I.sendBackward, text: true, drop: true }),
+          SH.arrangeButton(app, 'image-forward', 'shape.forward', I.bringForward, 'forward'),
+          SH.arrangeButton(app, 'image-backward', 'shape.backward', I.sendBackward, 'backward'),
           button({ id: 'image-selection-pane', label: t('rb.selectionPane'), icon: I.selectionPane, text: true, run: () => SH.toggleSelectionPane(app) }),
         ),
         col(
           dropdown({ id: 'image-align', label: t('rb.align'), icon: I.alignObj, menu: () => alignMenu(app) }),
-          soon({ id: 'image-group', label: t('rb.group'), icon: I.groupObj, drop: true }),
+          dropdown({ id: 'image-group', label: t('rb.group'), icon: I.groupObj, menu: () => SH.pictureGroupMenu(app) }),
           dropdown({ id: 'image-rotate', label: t('rb.rotate'), icon: I.rotate, menu: () => rotateMenu(app) }),
         ),
       ],
@@ -2545,7 +2543,15 @@ function imageGroups(app: FolioApp): Group[] {
           icon: I.crop,
           large: true,
           run: () => P.startCrop(app),
-          menu: () => h('div', { class: 'fp-pop__list' }, popItem(t('image.crop'), () => P.startCrop(app), { 'data-crop-menu': 'mouse' }), popItem(t('ctx.size'), () => P.cropDialog(app), { 'data-crop-menu': 'dialog' })),
+          menu: () =>
+            h(
+              'div',
+              { class: 'fp-pop__list' },
+              popItem(t('image.crop'), () => P.startCrop(app), { 'data-crop-menu': 'mouse' }),
+              popItem(t('ctx.size'), () => P.cropDialog(app), { 'data-crop-menu': 'dialog' }),
+              h('div', { class: 'fp-pop__title' }, t('pic.cropToShape')),
+              SH.cropShapeGallery(app),
+            ),
         }),
         col(
           sizeField('image-height', t('rb.height'), I.height, () => {
@@ -2577,7 +2583,7 @@ export const TABS: TabDef[] = [
   { id: 'help', label: () => t('ribbon.tab.help'), groups: helpGroups },
   { id: 'table', label: () => t('ribbon.tab.table'), groups: tableGroups, when: (app) => isInTable(app.state) },
   { id: 'image', label: () => t('ribbon.tab.image'), groups: imageGroups, when: (app) => !!figureAt(app.state) },
-  { id: 'shape', label: () => t('ribbon.shapeFormat'), groups: (app: FolioApp) => SH.shapeGroups(app), when: (app) => selectedShapes(app.view.state).length > 0 && !app.reading },
+  { id: 'shape', label: () => t('ribbon.shapeFormat'), groups: (app: FolioApp) => SH.shapeGroups(app), when: (app) => selectedShapes(SH.vw(app).state).length > 0 && !app.reading },
   { id: 'hf', label: () => t('ribbon.tab.hf'), groups: hfGroups, when: () => !!P.getPageView()?.editing },
   { id: 'outline', label: () => t('ol.tab'), groups: outlineGroups, when: () => P.getPageView()?.mode === 'outline' },
 ]

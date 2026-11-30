@@ -17,3 +17,4 @@ To create a document: download the blank app, put a JSON document (format `folio
 ## Optional
 
 - [Website](https://emyotyyy.github.io/folio-pages/)
+- [Release notes](https://emyotyyy.github.io/folio-pages/release-notes.html): what changed in each version.

@@ -52,10 +52,6 @@ export const P7_DICT = {
   'open.passwordTitle': { fr: 'Ouvrir « {name} »', en: 'Open “{name}”' },
   // Mode hors ligne.
   'offline.label': { fr: 'Mode hors ligne', en: 'Offline mode' },
-  'offline.hint': {
-    fr: 'Aucune fonction réseau : ni image du web, ni lien externe, ni mise à jour, ni téléchargement de langue.',
-    en: 'No network feature: no web picture, no external link, no update, no language download.',
-  },
   'offline.on': { fr: 'Mode hors ligne activé : rien ne part sur le réseau.', en: 'Offline mode on: nothing goes over the network.' },
   'offline.off': { fr: 'Mode hors ligne désactivé.', en: 'Offline mode off.' },
   'offline.chip': { fr: 'Hors ligne', en: 'Offline' },
@@ -96,7 +92,17 @@ export const P7_DICT = {
   'update.updated': { fr: 'Folio Pages est passé de la version {from} à {to}.', en: 'Folio Pages went from version {from} to {to}.' },
   'update.whatsNew': { fr: 'Nouveautés', en: 'What’s new' },
   'update.whatsNewTitle': { fr: 'Nouveautés de Folio Pages {version}', en: 'What’s new in Folio Pages {version}' },
-  'update.versionLabel': { fr: 'Version {version}', en: 'Version {version}' },
+  'crash.toast': { fr: 'Un problème imprévu est survenu. Votre document est toujours là : enregistrez-le dès que possible.', en: 'Something unexpected went wrong. Your document is still here: save it as soon as you can.' },
+  'crash.toastSaved': { fr: 'Un problème imprévu est survenu. Votre travail est à l’abri : une copie de secours vient d’être gardée dans ce navigateur.', en: 'Something unexpected went wrong. Your work is safe: a backup copy was just kept in this browser.' },
+  'crash.title': { fr: 'Un problème est survenu', en: 'Something went wrong' },
+  'crash.body': {
+    fr: 'Folio Pages a rencontré une erreur. Vous pouvez continuer, ou recharger : la copie de secours vous sera proposée à la réouverture. Pour aider à corriger le problème, copiez ces détails dans un signalement (ils ne contiennent pas le texte de votre document).',
+    en: 'Folio Pages ran into an error. You can carry on, or reload: the backup copy will be offered when the file reopens. To help fix the problem, copy these details into a report (they do not contain the text of your document).',
+  },
+  'crash.copy': { fr: 'Copier les détails', en: 'Copy details' },
+  'crash.copied': { fr: 'Détails copiés.', en: 'Details copied.' },
+  'crash.reload': { fr: 'Recharger', en: 'Reload' },
+  'update.history': { fr: 'Toutes les notes de version, sur le site de Folio Pages', en: 'All release notes, on the Folio Pages website' },
   // Paquets de langue.
   'pack.title': { fr: 'Langues', en: 'Languages' },
   'pack.intro': {

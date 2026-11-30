@@ -2,7 +2,7 @@
 // champs (valeur calculée), tableaux (attributs de style sur <table>).
 
 import { adjustCss, contourWrap, floatSide, REFLECTION_MASK } from '../format/picture'
-import { contourShape } from './contour'
+import { contourShape, outlinePoints } from './contour'
 import { displayScale } from '../layout/scale'
 import { closeHistory } from 'prosemirror-history'
 import type { Node as PMNode } from 'prosemirror-model'
@@ -13,6 +13,8 @@ import { cssColor } from '../format/color'
 import { fieldValue, type FieldContext } from '../format/fields'
 import type { Crop, FieldName, PictureAdjust } from '../format/types'
 import { tableDOMAttrs } from './schema'
+import { showPicture } from './transparent'
+import { addFigureToShapes } from './shapes'
 import { applyInnerBreaks } from '../layout/pages'
 
 // --- images ---------------------------------------------------------------
@@ -35,6 +37,9 @@ export class FigureView implements NodeView {
   private inner: HTMLElement
   private img: HTMLImageElement
   private placeholder: HTMLElement
+  /** L'image montrée (et sa couleur transparente) : on ne la recharge que si elle change. */
+  private shownSrc = ''
+  private shownKey = ''
   private natural: { w: number; h: number } | null = null
   private resizing = false
   /** Rognage à la souris (comme dans les traitements de texte habituels). */
@@ -45,6 +50,10 @@ export class FigureView implements NodeView {
   private shapeObs: ResizeObserver | null = null
   /** Reflet : une copie retournée du cadre, qui s'efface vers le bas. */
   private reflect: HTMLElement | null = null
+  /** Modifier les points d'habillage : le calque, les points en cours (avant d'être écrits). */
+  private wrapUi: HTMLElement | null = null
+  private wrapOff: (() => void) | null = null
+  private editPoints: [number, number][] | null = null
 
   constructor(
     private node: PMNode,
@@ -86,6 +95,8 @@ export class FigureView implements NodeView {
       e.preventDefault()
       const pos = this.getPos()
       if (pos === undefined) return
+      // Maj+clic avec des formes choisies : l'image les rejoint (elle devient libre).
+      if ((e.shiftKey || e.ctrlKey || e.metaKey) && addFigureToShapes(this.view, pos)) return
       this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)))
       this.view.focus()
     })
@@ -93,6 +104,8 @@ export class FigureView implements NodeView {
     this.dom.append(this.frame, this.contentDOM)
     // Rogner : demandé par le ruban ou le menu contextuel (événement sur la figure).
     this.dom.addEventListener('fp-crop', () => (this.cropping ? this.endCrop() : this.startCrop()))
+    // Modifier les points d'habillage (menu Habillage).
+    this.dom.addEventListener('fp-wrap-edit', () => (this.wrapUi ? this.endWrapEdit() : this.startWrapEdit()))
     this.render()
   }
 
@@ -274,11 +287,17 @@ export class FigureView implements NodeView {
     this.dom.dataset.kind = kind
     this.placeholder.replaceChildren()
     if (kind === 'data') {
-      if (this.img.getAttribute('src') !== src) {
-        this.natural = null
-        this.img.src = src
+      // Couleur transparente : la copie recalculée s'affiche dès qu'elle est prête.
+      const hex = (a.adjust as PictureAdjust | null)?.transparent ?? ''
+      if (this.shownSrc !== src || this.shownKey !== hex) {
+        if (this.shownSrc !== src) this.natural = null
+        this.shownSrc = src
+        this.shownKey = hex
+        if (hex) this.img.removeAttribute('src')
+        showPicture(this.img, src, hex)
       }
     } else {
+      this.shownSrc = ''
       this.img.removeAttribute('src')
       this.natural = null
       if (kind === 'external') {
@@ -419,8 +438,157 @@ export class FigureView implements NodeView {
       crop: a.crop,
       rotate: a.rotate,
       flip: a.flip,
+      points: this.editPoints ?? (a.wrapPoints as [number, number][] | null),
     })
     this.dom.style.shapeOutside = shape ?? ''
+  }
+
+  // --- points d'habillage ----------------------------------------------------
+  //
+  // Le contour que suit le texte, en points qu'on tire à la souris. Tirer un
+  // point le déplace ; cliquer sur un côté ajoute un point ; double-cliquer un
+  // point le retire (trois au moins). Entrée, Échap ou un clic ailleurs terminent.
+  // Chaque geste est une étape annulable.
+
+  private wrapPointsNow(): [number, number][] {
+    const a = this.node.attrs
+    const saved = a.wrapPoints as [number, number][] | null
+    if (saved && saved.length >= 3) return saved.map((p) => [p[0], p[1]])
+    const fr = this.frame.getBoundingClientRect()
+    return outlinePoints({ img: this.img, frameW: fr.width || 100, frameH: fr.height || 100, crop: a.crop, rotate: a.rotate, flip: a.flip })
+  }
+
+  startWrapEdit(): void {
+    if (this.wrapUi || !contourWrap(this.node.attrs.wrap)) return
+    this.editPoints = null
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        this.endWrapEdit()
+      }
+    }
+    const onDown = (e: PointerEvent) => {
+      if (!this.wrapUi?.contains(e.target as Node)) this.endWrapEdit()
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onDown, true)
+    this.wrapOff = () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onDown, true)
+    }
+    this.dom.classList.add('is-wrap-editing')
+    this.wrapUi = document.createElement('div')
+    this.wrapUi.className = 'fp-wrapedit'
+    this.wrapUi.contentEditable = 'false'
+    // À côté du cadre (qui coupe ce qui dépasse) : les points du bord se prennent en entier.
+    this.frame.after(this.wrapUi)
+    this.drawWrapEdit(this.wrapPointsNow())
+  }
+
+  endWrapEdit(): void {
+    if (!this.wrapUi) return
+    this.wrapOff?.()
+    this.wrapOff = null
+    this.wrapUi.remove()
+    this.wrapUi = null
+    this.editPoints = null
+    this.dom.classList.remove('is-wrap-editing')
+    this.view.focus()
+  }
+
+  private commitWrapPoints(points: [number, number][]): void {
+    const pos = this.getPos()
+    if (pos === undefined) return
+    const r = (v: number) => Math.round(Math.min(1.5, Math.max(-0.5, v)) * 1000) / 1000
+    const tr = this.view.state.tr.setNodeMarkup(pos, null, { ...this.node.attrs, wrapPoints: points.map(([x, y]) => [r(x), r(y)]) })
+    closeHistory(tr)
+    this.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+  }
+
+  /** Le polygone et ses points, sur le cadre (repère : 0 à 1 de sa largeur et de sa hauteur). */
+  private drawWrapEdit(points: [number, number][]): void {
+    const ui = this.wrapUi
+    if (!ui) return
+    // Le calque couvre exactement le cadre (repère : la figure, en position relative pendant la modification).
+    Object.assign(ui.style, { left: `${this.frame.offsetLeft}px`, top: `${this.frame.offsetTop}px`, width: `${this.frame.offsetWidth}px`, height: `${this.frame.offsetHeight}px` })
+    const NS = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('viewBox', '0 0 1 1')
+    svg.setAttribute('preserveAspectRatio', 'none')
+    svg.setAttribute('class', 'fp-wrapedit__svg')
+    const poly = document.createElementNS(NS, 'polygon')
+    poly.setAttribute('points', points.map((p) => p.join(',')).join(' '))
+    poly.setAttribute('class', 'fp-wrapedit__poly')
+    svg.append(poly)
+    // Chaque côté : une bande plus large, où un clic ajoute un point.
+    points.forEach((p, i) => {
+      const q = points[(i + 1) % points.length]
+      const edge = document.createElementNS(NS, 'line')
+      edge.setAttribute('x1', String(p[0]))
+      edge.setAttribute('y1', String(p[1]))
+      edge.setAttribute('x2', String(q[0]))
+      edge.setAttribute('y2', String(q[1]))
+      edge.setAttribute('class', 'fp-wrapedit__edge')
+      edge.dataset.edge = String(i)
+      edge.addEventListener('pointerdown', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const at = this.framePoint(e)
+        const next = [...points.slice(0, i + 1), at, ...points.slice(i + 1)]
+        this.dragWrapPoint(e, next, i + 1)
+      })
+      svg.append(edge)
+    })
+    const dots = points.map((p, i) => {
+      const dot = document.createElement('span')
+      dot.className = 'fp-wrapedit__pt'
+      dot.dataset.point = String(i)
+      dot.style.left = `${p[0] * 100}%`
+      dot.style.top = `${p[1] * 100}%`
+      dot.addEventListener('pointerdown', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        this.dragWrapPoint(e, points.map((x) => [x[0], x[1]]), i)
+      })
+      dot.addEventListener('dblclick', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (points.length <= 3) return
+        this.commitWrapPoints(points.filter((_, k) => k !== i))
+      })
+      return dot
+    })
+    ui.replaceChildren(svg, ...dots)
+  }
+
+  /** Un point du cadre sous le pointeur (0 à 1, un peu au-delà permis). */
+  private framePoint(e: PointerEvent): [number, number] {
+    const r = this.frame.getBoundingClientRect()
+    const c = (v: number) => Math.min(1.5, Math.max(-0.5, v))
+    return [c((e.clientX - r.left) / (r.width || 1)), c((e.clientY - r.top) / (r.height || 1))]
+  }
+
+  private dragWrapPoint(e: PointerEvent, points: [number, number][], i: number): void {
+    const target = e.target as Element
+    target.setPointerCapture?.(e.pointerId)
+    let moved = false
+    const move = (ev: PointerEvent) => {
+      moved = true
+      points[i] = this.framePoint(ev)
+      this.editPoints = points
+      this.drawWrapEdit(points)
+      this.drawShape()
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      this.editPoints = null
+      // Un clic sur un côté sans tirer ajoute quand même le point.
+      if (moved || points.length !== ((this.node.attrs.wrapPoints as unknown[] | null)?.length ?? -1)) this.commitWrapPoints(points)
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
   }
 
   private startResize(e: PointerEvent, corner: string): void {
@@ -473,11 +641,17 @@ export class FigureView implements NodeView {
     if (!this.resizing) this.render()
     // En cours de rognage : le calque suit le nouveau cadre.
     if (this.cropping) requestAnimationFrame(() => this.drawCrop())
+    // Points d'habillage : le calque suit les points écrits ; plus d'habillage rapproché, il se ferme.
+    if (this.wrapUi) {
+      if (!contourWrap(node.attrs.wrap)) this.endWrapEdit()
+      else this.drawWrapEdit(this.wrapPointsNow())
+    }
     return true
   }
 
   destroy(): void {
     this.endCrop()
+    this.endWrapEdit()
     this.shapeObs?.disconnect()
   }
 
@@ -492,7 +666,7 @@ export class FigureView implements NodeView {
 
   stopEvent(e: Event): boolean {
     const t = e.target as HTMLElement
-    return !!t.closest?.('.fp-figure__handle, .fp-figure__placeholder button, .fp-cropper')
+    return !!t.closest?.('.fp-figure__handle, .fp-figure__placeholder button, .fp-cropper, .fp-wrapedit')
   }
 
   ignoreMutation(m: ViewMutationRecord): boolean {
@@ -680,6 +854,11 @@ function collectHeadings(state: EditorState) {
 
 class TocView implements NodeView {
   dom: HTMLElement
+  /** Les entrées affichées : leur position suit chaque frappe, leur rendu seulement quand il change. */
+  private entries: TocEntry[] = []
+  private drawn = ''
+  private drawnShape = ''
+  private drawnBreaks = ''
   constructor(
     private node: PMNode,
     decorations: readonly Decoration[],
@@ -689,11 +868,59 @@ class TocView implements NodeView {
     this.dom = document.createElement('nav')
     this.dom.className = 'fp-toc'
     this.dom.contentEditable = 'false'
+    this.dom.addEventListener('mousedown', (ev) => {
+      if ((ev.target as HTMLElement).closest('a')) ev.preventDefault()
+    })
+    this.dom.addEventListener('click', (ev) => {
+      const a = (ev.target as HTMLElement).closest<HTMLElement>('a[data-i]')
+      if (!a) return
+      ev.preventDefault()
+      const e = this.entries[Number(a.dataset.i)]
+      if (e) this.onJump(e.pos)
+    })
     this.render(decorations)
   }
   private render(decorations: readonly Decoration[]): void {
     const d = decorations.find((x) => (x.spec as { entries?: TocEntry[] }).entries)
     const entries = d ? (d.spec as { entries: TocEntry[] }).entries : []
+    this.entries = entries
+    const breaks: unknown = (decorations.find((x) => (x.spec as { innerBreaks?: unknown }).innerBreaks)?.spec as { innerBreaks?: unknown } | undefined)?.innerBreaks
+    // Sans les positions : taper ailleurs dans le document ne redessine pas la table.
+    const sig = JSON.stringify([this.node.attrs.levels, this.node.attrs.title, entries.map((e) => [e.level, e.text, e.page]), breaks, this.labels()])
+    if (sig === this.drawn) {
+      // Même rendu : seules les positions suivent (la vue côte à côte s'en sert).
+      this.dom.querySelectorAll<HTMLElement>('a[data-i]').forEach((a) => {
+        const pos = String(entries[Number(a.dataset.i)]?.pos ?? '')
+        if (a.dataset.pos !== pos) a.dataset.pos = pos
+      })
+      return
+    }
+    // Même structure (on tape dans un titre) : on change le texte des seules entrées touchées,
+    // sans reconstruire la table (ce qui ferait recalculer toute la suite de la page).
+    const shape = JSON.stringify([this.node.attrs.levels, this.node.attrs.title, entries.map((e) => e.level), this.labels()])
+    const links = this.dom.querySelectorAll<HTMLElement>('a[data-i]')
+    if (shape === this.drawnShape && links.length === entries.length) {
+      // Les intercalaires de page (table sur plusieurs pages) sont remplacés seuls.
+      if (JSON.stringify(breaks) !== this.drawnBreaks) {
+        this.drawnBreaks = JSON.stringify(breaks)
+        this.dom.querySelectorAll('.fp-spacer--inner').forEach((x) => x.remove())
+        applyInnerBreaks(this.dom, decorations)
+      }
+      this.drawn = sig
+      links.forEach((a, i) => {
+        const e = entries[i]
+        const text = a.querySelector('.fp-toc__text')
+        const page = a.querySelector('.fp-toc__page')
+        const label = e.text || this.labels().untitled
+        if (text && text.textContent !== label) text.textContent = label
+        if (page && page.textContent !== (e.page ?? '')) page.textContent = e.page ?? ''
+        if (a.dataset.pos !== String(e.pos)) a.dataset.pos = String(e.pos)
+      })
+      return
+    }
+    this.drawn = sig
+    this.drawnShape = shape
+    this.drawnBreaks = JSON.stringify(breaks)
     this.dom.dataset.levels = String(this.node.attrs.levels)
     this.dom.replaceChildren()
     if (this.node.attrs.title) {
@@ -712,12 +939,13 @@ class TocView implements NodeView {
     }
     const list = document.createElement('ol')
     list.className = 'fp-toc__list'
-    for (const e of entries) {
+    entries.forEach((e, i) => {
       const li = document.createElement('li')
       li.className = 'fp-toc__entry'
       li.dataset.level = String(e.level)
       const a = document.createElement('a')
       a.href = '#'
+      a.dataset.i = String(i)
       a.dataset.pos = String(e.pos)
       const text = document.createElement('span')
       text.className = 'fp-toc__text'
@@ -728,15 +956,10 @@ class TocView implements NodeView {
       page.className = 'fp-toc__page'
       page.textContent = e.page ?? ''
       a.append(text, dots, page)
-      a.addEventListener('mousedown', (ev) => ev.preventDefault())
-      a.addEventListener('click', (ev) => {
-        ev.preventDefault()
-        this.onJump(e.pos)
-      })
       li.dataset.row = ''
       li.append(a)
       list.append(li)
-    }
+    })
     this.dom.append(list)
     applyInnerBreaks(this.dom, decorations)
   }

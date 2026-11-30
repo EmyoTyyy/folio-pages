@@ -118,9 +118,6 @@ export function fieldText(f: FieldInline, ctx: ExportContext, page?: number): st
   return fieldValue(f.name, f.format, page === undefined ? ctx.fieldCtx : { ...ctx.fieldCtx, page })
 }
 
-/** Le texte tel qu'il serait une fois les modifications acceptées. */
-export const visibleRuns = (items: Inline[]): Inline[] => items.filter((x) => !(isRun(x) && x.deleted))
-
 /** Ancre lisible tirée d'un texte (« Résultats et méthode » → « resultats-et-methode »). */
 export function slug(text: string, used: Set<string>): string {
   const base =

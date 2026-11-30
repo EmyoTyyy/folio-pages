@@ -33,12 +33,17 @@ export function cleanAdjust(raw: unknown, color: (c: string) => string | null): 
     const c = color(o.glow)
     if (c) out.glow = c
   }
+  // Couleur transparente : une vraie couleur (#rrggbb), jamais une couleur du thème (qui changerait l'image).
+  if (typeof o.transparent === 'string') {
+    const c = color(o.transparent)
+    if (c && /^#[0-9a-f]{6}$/i.test(c)) out.transparent = c.toLowerCase()
+  }
   return Object.keys(out).length ? out : null
 }
 
 /** Les retouches qui changent les couleurs (à recalculer dans l'image pour .docx et .odt). */
 export const hasColorAdjust = (a: PictureAdjust | null | undefined): boolean =>
-  !!a && (a.brightness !== undefined || a.contrast !== undefined || a.saturation !== undefined || !!a.recolor || !!a.artistic || a.transparency !== undefined || a.softEdges !== undefined)
+  !!a && (a.brightness !== undefined || a.contrast !== undefined || a.saturation !== undefined || !!a.recolor || !!a.artistic || a.transparency !== undefined || a.softEdges !== undefined || !!a.transparent)
 
 /** Le filtre CSS des couleurs (sans ombre ni halo). */
 export function colorFilter(a: PictureAdjust): string {

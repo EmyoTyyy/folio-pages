@@ -92,7 +92,7 @@ const tables = tableNodes({
   cellAttributes: {
     bg: {
       default: null,
-      getFromDOM: (dom) => colorFromCss((dom as HTMLElement).style.backgroundColor) ?? (dom as HTMLElement).getAttribute('data-bg'),
+      getFromDOM: (dom) => colorFromCss((dom as HTMLElement).style?.backgroundColor ?? '') ?? (dom as HTMLElement).getAttribute('data-bg'),
       setDOMAttr: (value, attrs) => {
         if (!value) return
         attrs['data-bg'] = value as string
@@ -102,7 +102,7 @@ const tables = tableNodes({
     valign: {
       default: null,
       getFromDOM: (dom) => {
-        const v = (dom as HTMLElement).style.verticalAlign
+        const v = (dom as HTMLElement).style?.verticalAlign
         return v === 'middle' || v === 'bottom' ? v : null
       },
       setDOMAttr: (value, attrs) => {
@@ -242,7 +242,8 @@ const nodes: Record<string, NodeSpec> = {
     parseDOM: [
       {
         tag: 'aside.fp-callout',
-        contentElement: '.fp-callout__body',
+        // Sans corps (HTML abîmé ou retouché) : le contenu de l'encadré lui-même.
+        contentElement: (dom) => (dom as HTMLElement).querySelector('.fp-callout__body') ?? dom,
         getAttrs: (dom) => {
           const el = dom as HTMLElement
           const kind = el.dataset.kind ?? 'note'
@@ -496,6 +497,8 @@ const nodes: Record<string, NodeSpec> = {
       flip: { default: null },
       border: { default: null },
       adjust: { default: null },
+      /** Habillage rapproché ou au travers : contour modifié à la main ([x, y] de 0 à 1 du cadre). */
+      wrapPoints: { default: null },
     },
     content: 'inline*',
     group: 'block cell_block',
@@ -504,7 +507,8 @@ const nodes: Record<string, NodeSpec> = {
     parseDOM: [
       {
         tag: 'figure',
-        contentElement: 'figcaption',
+        // Sans légende : une légende vide (jamais l'image elle-même comme texte).
+        contentElement: (dom) => (dom as HTMLElement).querySelector('figcaption') ?? (dom as HTMLElement).ownerDocument.createElement('figcaption'),
         getAttrs: (dom) => {
           const img = (dom as HTMLElement).querySelector('img')
           return img ? imageAttrsFromDOM(img) : false
@@ -992,7 +996,7 @@ const marks: Record<string, MarkSpec> = {
     parseDOM: [
       { tag: 'strong' },
       // Google Docs enveloppe tout dans <b style="font-weight:normal">
-      { tag: 'b', getAttrs: (n) => (n as HTMLElement).style.fontWeight !== 'normal' && null },
+      { tag: 'b', getAttrs: (n) => (n as HTMLElement).style?.fontWeight !== 'normal' && null },
       { style: 'font-weight=400', clearMark: (m) => m.type.name === 'bold' },
       { style: 'font-weight', getAttrs: (v) => /^(bold(er)?|[5-9]\d{2,})$/.test(v as string) && null },
     ],

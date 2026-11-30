@@ -156,7 +156,6 @@ export const CITE_DICT = {
   'src.lookupNone': { fr: 'Aucune notice trouvée pour cet identifiant.', en: 'No record found for this identifier.' },
   'src.lookupFail': { fr: 'Recherche impossible : vérifiez la connexion.', en: 'Lookup failed: check the connection.' },
   'src.lookupDone': { fr: 'Notice trouvée : vérifiez-la, puis validez.', en: 'Record found: check it, then confirm.' },
-  'cite.insert': { fr: 'Insérer une citation', en: 'Insert citation' },
   'cite.none': { fr: 'Aucune source dans ce document.', en: 'No sources in this document.' },
   'cite.locator': { fr: 'Page (facultatif)', en: 'Page (optional)' },
   'cite.edit': { fr: 'Modifier la citation', en: 'Edit citation' },
