@@ -379,7 +379,7 @@ export function parseInline(src: string, warn?: MdWarn, marks: Marks = {}, depth
       const field = inner && !inner.includes('{') ? parseFieldToken(inner) : null
       if (field) {
         flush()
-        out.push({ type: 'field', name: field.name, format: field.format, ...marks })
+        out.push({ type: 'field', name: field.name, format: field.format, ...(field.expr ? { expr: field.expr } : {}), ...marks })
         i = close + 1
         continue
       }

@@ -115,6 +115,8 @@ export function inlinePiece(x: Inline, ctx: ExportContext): string {
 /** Valeur d'un champ ; les numéros de page n'ont de sens qu'en pages (vide sinon). */
 export function fieldText(f: FieldInline, ctx: ExportContext, page?: number): string {
   if ((f.name === 'page' || f.name === 'pages') && page === undefined) return f.name === 'pages' ? String(ctx.fieldCtx.pages) : ''
+  // Formule : calculée avant l'export (computeFormulas).
+  if (f.name === 'formula') return f.result ?? ''
   return fieldValue(f.name, f.format, page === undefined ? ctx.fieldCtx : { ...ctx.fieldCtx, page })
 }
 

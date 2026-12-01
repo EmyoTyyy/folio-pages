@@ -59,6 +59,7 @@ function shape(r: ShapeInline): Json {
   if (r.wrap && r.wrap !== d.wrap) out.wrap = r.wrap
   if (r.z !== undefined) out.z = r.z
   if (r.fixed) out.fixed = true
+  if (r.next) out.next = r.next
   if (r.fill !== undefined && r.fill !== d.fill) out.fill = r.fill
   if (r.line !== undefined && r.line !== d.line) out.line = r.line
   if (r.lineWidth !== undefined && r.lineWidth !== d.lineWidth) out.lineWidth = r.lineWidth
@@ -129,6 +130,7 @@ function cell(c: TableCell): unknown {
   if (c.bg) extra.bg = c.bg
   if (c.valign) extra.valign = c.valign
   if (c.textDir) extra.textDir = c.textDir
+  if (c.position) extra.position = [...c.position]
   if (runs) {
     const body = inline(runs)
     if (!Object.keys(extra).length && 'text' in body) return body.text

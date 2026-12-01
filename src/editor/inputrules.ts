@@ -73,7 +73,7 @@ function markRule(delim: string, type: MarkType): InputRule {
 }
 
 /** {{page}}, {{date:JJ/MM/AAAA}}… deviennent des champs. */
-const fieldRule = new InputRule(/(\\?)\{\{([^{}\n]{1,60})\}\}$/, (state, match, start, end) => {
+const fieldRule = new InputRule(/(\\?)\{\{([^{}\n]{1,220})\}\}$/, (state, match, start, end) => {
   if (inCode(state, start)) return null
   const [, escape, inner] = match
   const field = parseFieldToken(inner)

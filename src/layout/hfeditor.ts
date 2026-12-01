@@ -125,7 +125,7 @@ export class HeaderFooterEditor {
           ? {}
           : {
               shape: (node: PMNode, view: EditorView, getPos: () => number | undefined, decorations: readonly Decoration[]) =>
-                new ShapeView(node, view, getPos, { editText: (pos, host, first) => app.editShapeText?.(pos, host, first, view), label: (d) => d.name || t('shape.hint') }, decorations),
+                new ShapeView(node, view, getPos, { editText: (pos, host, first, path) => app.editShapeText?.(pos, host, first, view, path), label: (d) => d.name || t('shape.hint') }, decorations),
             }),
       },
       dispatchTransaction: (tr) => {

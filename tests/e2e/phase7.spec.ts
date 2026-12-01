@@ -68,7 +68,16 @@ test.describe('mot de passe', () => {
     // retirer la protection : le fichier suivant est en clair
     await tab(page, 'review')
     await rb(page, 'protect')
-    await page.locator('[data-dialog="protect-manage"] [data-action="remove"]').click()
+    // Le mot de passe actuel est demandé : vide ou faux, rien ne change.
+    const manage = page.locator('[data-dialog="protect-manage"]')
+    await manage.locator('[data-action="remove"]').click()
+    await expect(manage.locator('.fp-field-error')).toContainText('mot de passe actuel')
+    await manage.locator('[data-field="protect-current"]').fill('pas-le-bon')
+    await manage.locator('[data-action="remove"]').click()
+    await expect(manage.locator('.fp-field-error')).toContainText('n’est pas le mot de passe')
+    await expect(page.locator('#fp-lock')).toBeVisible()
+    await manage.locator('[data-field="protect-current"]').fill(PASSWORD)
+    await manage.locator('[data-action="remove"]').click()
     await expect(page.locator('#fp-lock')).toBeHidden()
     await editor(page).click()
     const plain = await saveByDownload(page, info, 'budget-clair.html')

@@ -59,6 +59,8 @@ export interface ShapeXmlOpts {
   white: (d: ShapeInline) => boolean
   /** L'identifiant de relation de l'image d'une image libre (dans un groupe), ou null. */
   blip?: (d: ShapeInline) => string | null
+  /** Zones de texte liées : la chaîne d'une forme (son numéro, et son rang : 0 pour la première). */
+  link?: (id: string) => { id: number; seq: number } | null
 }
 
 /** Une image libre dans un groupe (pic:pic), à la position `off` du groupe. */
@@ -82,9 +84,12 @@ function wsp(d: ShapeInline, o: ShapeXmlOpts, off: [number, number], id: number)
   const text = !isLineKind(d.shape) ? o.text(d.id) : null
   const anchor = d.valign === 'top' ? 't' : d.valign === 'bottom' ? 'b' : 'ctr'
   const docPr = off[0] || off[1] || id < 0 ? `<wps:cNvPr id="${Math.abs(id)}" name="${xa(d.name ?? d.id)}"${d.alt ? ` descr="${xa(d.alt)}"` : ''}/>` : ''
+  // Zones liées : la première porte le texte (wps:txbx id), les suivantes y renvoient (wps:linkedTxbx).
+  const ln = o.link?.(d.id) ?? null
+  const txbx = ln && ln.seq > 0 ? `<wps:linkedTxbx id="${ln.id}" seq="${ln.seq}"/>` : text || ln ? `<wps:txbx${ln ? ` id="${ln.id}"` : ''}><w:txbxContent>${text || '<w:p/>'}</w:txbxContent></wps:txbx>` : ''
   return (
     `<wps:wsp>${docPr}${nv}${spPr(d, off)}${!isLineKind(d.shape) ? style(o.white(d)) : ''}` +
-    `${text ? `<wps:txbx><w:txbxContent>${text}</w:txbxContent></wps:txbx>` : ''}` +
+    txbx +
     `<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="${anchor}" anchorCtr="0"><a:noAutofit/></wps:bodyPr></wps:wsp>`
   )
 }
@@ -170,6 +175,17 @@ export function withShapes(
     main = main.slice(0, from) + main.slice(from + e.index + e[0].length)
   }
   files[body] = strToU8(main)
+  // Les chaînes de zones liées : un numéro par chaîne, un rang par zone.
+  const chains = new Map<string, { id: number; seq: number }>()
+  const byId = new Map(shapes.map((s) => [s.data.id, s.data]))
+  const followers = new Set(shapes.map((s) => s.data.next).filter(Boolean) as string[])
+  let chainNo = 0
+  for (const s of shapes) {
+    if (!s.data.next || followers.has(s.data.id)) continue
+    const id = ++chainNo
+    let seq = 0
+    for (let cur: ShapeInline | undefined = s.data; cur && !chains.has(cur.id); cur = cur.next ? byId.get(cur.next) : undefined) chains.set(cur.id, { id, seq: seq++ })
+  }
   const markRun = new RegExp(`<w:r>(?:(?!<\\/w:r>)[\\s\\S])*?${SHAPE_MARK}(\\d+)#(?:(?!<\\/w:r>)[\\s\\S])*?<\\/w:r>`, 'g')
   // Le corps, puis les en-têtes et pieds de page qui portent des formes : chaque partie a ses relations.
   for (const name of Object.keys(files)) {
@@ -201,7 +217,7 @@ export function withShapes(
     xml = xml.replace(markRun, (_all, n: string) => {
       const s = shapes[Number(n)]
       if (!s) return ''
-      return shapeRun(s.data, { text: (id) => (s.texts.has(id) ? (texts.get(s.texts.get(id)!) ?? null) : null), white, blip: (d) => blips.get(d.id) ?? null }, Number(n), s.rank)
+      return shapeRun(s.data, { text: (id) => (s.texts.has(id) ? (texts.get(s.texts.get(id)!) ?? null) : null), white, blip: (d) => blips.get(d.id) ?? null, link: (id) => chains.get(id) ?? null }, Number(n), s.rank)
     })
     // Les espaces de noms des formes, s'il en manque.
     xml = xml.replace(/<w:(document|hdr|ftr)\b[^>]*>/, (root) => {
@@ -217,6 +233,32 @@ export function withShapes(
 }
 
 // --- import -----------------------------------------------------------------------------
+
+/** Après l'import : les zones d'une même chaîne (wps:txbx id, wps:linkedTxbx seq) sont liées par `next`. */
+export function linkImportedBoxes(root: unknown): void {
+  const chains = new Map<string, { seq: number; o: Record<string, unknown> }[]>()
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      const c = o._chain as { id: string; seq: number } | undefined
+      if (c) {
+        delete o._chain
+        if (c.id) chains.set(c.id, [...(chains.get(c.id) ?? []), { seq: c.seq, o }])
+      }
+      for (const x of Object.values(o)) if (x && typeof x === 'object') walk(x)
+    }
+  }
+  walk(root)
+  for (const [id, list] of chains) {
+    if (list.length < 2) continue
+    list.sort((a, b) => a.seq - b.seq)
+    list.forEach(({ o }, i) => {
+      if (typeof o.id !== 'string') o.id = `txbx${id}_${i}`
+      if (i > 0) list[i - 1].o.next = o.id
+    })
+  }
+}
 
 /** Un nœud XML de l'import (forme minimale). */
 export interface XNode {
@@ -310,6 +352,11 @@ export function shapeFromWsp(w: XNode, text: (box: XNode) => unknown[], lose: (c
   if (kid(kid(sp, 'a:effectLst'), 'a:outerShdw')) out.shadow = true
   const anchor = kid(w, 'wps:bodyPr')?.attrs.anchor
   if (anchor) out.valign = anchor === 't' ? 'top' : anchor === 'b' ? 'bottom' : 'middle'
+  // Zones liées : la chaîne et le rang, reliés à la fin de l'import (linkImportedBoxes).
+  const tx = kid(w, 'wps:txbx')?.attrs.id
+  const linked = kid(w, 'wps:linkedTxbx')
+  if (linked) out._chain = { id: linked.attrs.id ?? '', seq: Number(linked.attrs.seq) || 1 }
+  else if (tx) out._chain = { id: tx, seq: 0 }
   const box = all(w, 'w:txbxContent')[0]
   if (box && !isLineKind(shape)) {
     const blocks = text(box)

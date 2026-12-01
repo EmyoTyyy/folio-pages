@@ -151,7 +151,7 @@ fills in the defaults; the file it saves always holds the complete form.
 | `table` | `header` (default `true`), `rows`, `style`, `widths`, `align`, `firstColumn`, `border` | `rows` is an array of rows; a row is an array of cells. |
 | `chart` | `kind` (`"bar"`, `"line"`, `"pie"`), `title`, `labels`, `series`, or `rows`; `legend`, `horizontal` | A chart drawn from its own data. See *More blocks*. |
 | `diagram` | `kind` (`"list"`, `"process"`, `"cycle"`, `"hierarchy"`, `"pyramid"`, `"radial"`), `title`, `items` (strings or `{ "text", "level" }`), `color` | A diagram drawn from a short list (like SmartArt). See *More blocks*. |
-| shape (inline) | `shape` (preset name: `rect`, `roundRect`, `ellipse`, `rightArrow`, `star5`, `wedgeRectCallout`, `flowChartDecision`, `line`…, or `textBox`, `picture`, `group`), `x`, `y`, `width`, `height` (points), `wrap`, `fill`, `line`, `lineWidth`, `text`/`md`/`blocks`, `rotate`, `children`, `src` (picture) | A shape, text box, freely placed picture or group anchored in a paragraph's `content`. See *Shapes and text boxes*. |
+| shape (inline) | `shape` (preset name: `rect`, `roundRect`, `ellipse`, `rightArrow`, `star5`, `wedgeRectCallout`, `flowChartDecision`, `line`…, or `textBox`, `picture`, `group`), `x`, `y`, `width`, `height` (points), `wrap`, `fill`, `line`, `lineWidth`, `text`/`md`/`blocks`, `rotate`, `children`, `src` (picture) | A shape, text box, freely placed picture or group anchored in a paragraph's `content`. See *Shapes and text boxes*. Linked text boxes: `"next": "<id>"` names the box where the text continues (the whole text stays in the first). |
 | `pictures` | `layout` (`"grid"`, `"strip"`, `"featured"`, `"process"`, `"list"`, `"mosaic"`), `title`, `items` (`{ "src", "caption", "text" }`, at most 12), `color` | Pictures arranged with their captions (a picture layout). See *More blocks*. |
 | `callout` | `kind` (`"note"`, `"tip"`, `"important"`, `"warning"`, `"caution"`), `title`, text or `blocks`, `fold`, `reveal`, `tags` | A box that sets a passage apart. `"fold": "open"` or `"closed"` makes it collapsible; `"reveal": true` hides its content until clicked (answers, hints). |
 | `glossary`, `abbreviations` | `title`, `all` | The terms of `terms` used in the text, always up to date. |
@@ -186,7 +186,18 @@ previous one.
 column; `border` — a colour; `rowHeight` — an exact height for every row,
 in points (sheets of labels; left out, rows fit their content). Cells may have `bg` (a colour), `valign`
 (`"middle"`, `"bottom"`) and `textDir` (`"tbrl"`: vertical, top to bottom;
-`"btlr"`: bottom to top — for narrow header cells).
+`"btlr"`: bottom to top — for narrow header cells); `position` `[x, y]` in
+percent places the text anywhere in the cell (rarely needed: prefer `valign`
+and the paragraph's `align`).
+
+**Formulas** compute in a table cell and update when the numbers change:
+`{{=SUM(ABOVE)}}` in `md`, or `{ "type": "field", "name": "formula", "expr": "SUM(ABOVE)", "format": "0.00" }`
+in `content`. Ranges: `ABOVE`, `BELOW`, `LEFT`, `RIGHT`, cells `A1`, `B2:C4`
+(column letter, row number); functions `SUM`, `AVERAGE`, `COUNT`, `MIN`, `MAX`,
+`PRODUCT`, `ROUND(x; n)`, `ABS`, `INT`, `MOD`, `IF`; operators `+ - * / ^ %`.
+`format` is a number pattern (`"0"`, `"0.00"`, `"# ##0 €"`); in `md`, write it
+after `#`: `{{=SUM(ABOVE) # 0.00}}`. In French documents, decimals use a comma
+and arguments are separated by `;`.
 
 **Colours** are `"#rrggbb"` or a theme colour: `"text"`, `"accent1"` …
 `"accent6"`. Theme colours follow the theme when it changes: prefer them.
@@ -206,13 +217,15 @@ in points (sheets of labels; left out, rows fit their content). Cells may have `
   or `"heading"`, `"body"`, `"mono"` for the theme fonts), `size` in points,
   `letterSpacing` in points and `lang`. Underlines can have `underlineStyle`
   (`"double"`, `"thick"`, `"dotted"`, `"dashed"`, `"wavy"`) and
-  `underlineColor`; text effects are `outline` and `shadow` (`true`) and `glow`
+  `underlineColor`; a link takes an optional `linkTip` (a hint shown on hover);
+  text effects are `outline` and `shadow` (`true`) and `glow`
   (a colour); `textBorder` and `textShading` (colours) box or shade a passage.
 - **Fields** are computed when the document is shown: in `md`, write
   `{{page}}`, `{{pages}}`, `{{title}}`, `{{author}}`, `{{subject}}`,
   `{{organization}}`, `{{keywords}}`, `{{date}}`, `{{time}}`, `{{created}}`,
   `{{modified}}`, `{{filename}}`; a date takes a pattern:
-  `{{date:DD/MM/YYYY}}`, `{{date:dddd D MMMM YYYY}}`, `{{time:HH:mm}}`. In
+  `{{date:DD/MM/YYYY}}`, `{{date:dddd D MMMM YYYY}}`, `{{time:HH:mm}}`; a
+  table formula is `{{=SUM(ABOVE)}}` (see *Formulas*). In
   `content`, a field is `{ "type": "field", "name": "page" }`. Write `\{{` to
   keep the braces as text.
 - **Notes** are numbered automatically: in `md`, write `^[the note]` right

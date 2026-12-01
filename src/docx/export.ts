@@ -7,6 +7,8 @@
 // champs, table des matières. Ce qui n'a pas d'équivalent est compté dans
 // `losses` pour être signalé ; le texte lui-même n'est jamais perdu.
 
+import { computeFormulas } from '../format/formula'
+import { nearestCellAlign } from '../format/cells'
 import { chartRunXml, withCharts, type DocxChart } from './chart'
 import { chartLookOf } from '../format/chart'
 import { graphicsAsImages } from '../format/pictures'
@@ -200,6 +202,8 @@ export function wordStyleId(id: string): string {
 
 class Exporter {
   private losses = new Map<ExportLossCode, number>()
+  /** Info-bulles des liens, dans l'ordre des marques posées dans les adresses. */
+  private linkTips: string[] = []
   private numbering: { reference: string; levels: ILevelsOptions[] }[] = []
   private numberingKeys = new Map<string, string>()
   private instance = 0
@@ -565,6 +569,8 @@ class Exporter {
     }
     const complex = (code: string, value: string) => make({ ...props, children: [char('begin'), instrText(code), char('separate'), value || ' ', char('end')] } as IRunOptions)
     if (f.name === 'page') return [complex('PAGE', '1')]
+    // Formule : le champ « = » de Word, avec son format de nombre (\#) et la valeur calculée.
+    if (f.name === 'formula') return [complex(`= ${f.expr ?? ''}${f.format ? ` \\# "${f.format.replace(/"/g, '')}"` : ''}`, f.result ?? '')]
     if (f.name === 'pages') return [complex('NUMPAGES', String(this.fieldCtx.pages))]
     const value = fieldValue(f.name, f.format, this.fieldCtx)
     // Sans format choisi, celui d'usage est écrit, avec « MERGEFORMAT » pour le reconnaître au retour.
@@ -589,7 +595,7 @@ class Exporter {
   private inlines(content: Inline[], ctx: Ctx): ParagraphChild[] {
     const out: ParagraphChild[] = []
     const bookmarkEnds: number[] = []
-    let link: { href: string; children: ParagraphChild[] } | null = null
+    let link: { href: string; key: string; children: ParagraphChild[] } | null = null
     const flush = () => {
       if (link && link.children.length) out.push(new ExternalHyperlink({ link: link.href, children: link.children }))
       link = null
@@ -683,9 +689,13 @@ class Exporter {
         made = this.textRuns(x.text, props, make)
       }
       if (href) {
-        if (!link || link.href !== href) {
+        const tip = marks.linkTip ?? ''
+        const key = `${href}\u0000${tip}`
+        if (!link || link.key !== key) {
           flush()
-          link = { href, children: [] }
+          // Info-bulle : une marque au bout de l'adresse, remplacée après coup par w:tooltip (withLinkTips).
+          const target = tip ? `${href}${href.includes('#') ? '' : '#'}__folio-tip-${this.linkTips.push(tip) - 1}` : href
+          link = { href: target, key, children: [] }
         }
         link.children.push(...made)
         made = []
@@ -1666,6 +1676,7 @@ class Exporter {
     if (this.mathSources.length || d.mailMerge || refs) bytes = withMathSources(bytes, this.mathSources, d.mailMerge, refs)
     if (d.sources?.length) bytes = withWordSources(bytes, d.sources, d.citationStyle ?? 'apa')
     bytes = withTextEffects(bytes)
+    if (this.linkTips.length) bytes = withLinkTips(bytes, this.linkTips)
     bytes = withPictureEffects(bytes)
     if (d.formsOnly) bytes = withFormProtection(bytes)
     bytes = withCharts(bytes, this.charts)
@@ -1833,6 +1844,41 @@ const AFTER_SHADOW = new Set(['w:emboss', 'w:imprint', 'w:noProof', 'w:snapToGri
  * sait pas les écrire. Chaque passage concerné porte un style repère
  * « FolioFx… », remplacé ici par les vrais éléments, à leur place dans w:rPr.
  */
+/** Les marques « __folio-tip-n » des adresses de liens deviennent l'info-bulle (w:tooltip) du lien. */
+export function withLinkTips(bytes: Uint8Array, tips: string[]): Uint8Array {
+  const files = unzipSync(bytes)
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  for (const relsName of Object.keys(files)) {
+    const m = /^word\/_rels\/([^/]+\.xml)\.rels$/.exec(relsName)
+    if (!m || !files[`word/${m[1]}`]) continue
+    let rels = strFromU8(files[relsName])
+    if (!rels.includes('__folio-tip-')) continue
+    const byId = new Map<string, string>()
+    rels = rels.replace(/<Relationship\b[^>]*>/g, (tag) => {
+      const t = /Target="([^"]*?)#?__folio-tip-(\d+)"/.exec(tag)
+      const id = /\bId="([^"]+)"/.exec(tag)
+      if (!t || !id) return tag
+      byId.set(id[1], tips[Number(t[2])] ?? '')
+      return tag.replace(t[0], `Target="${t[1]}"`)
+    })
+    files[relsName] = strToU8(rels)
+    const part = `word/${m[1]}`
+    files[part] = strToU8(strFromU8(files[part]).replace(/<w:hyperlink\b([^>]*?)\br:id="([^"]+)"/g, (all, before: string, id: string) => (byId.get(id) ? `<w:hyperlink${before} w:tooltip="${esc(byId.get(id)!)}" r:id="${id}"` : all)))
+  }
+  // La bibliothèque range ce qui suit « # » dans w:anchor : la marque y est aussi.
+  for (const name of Object.keys(files)) {
+    if (!/^word\/[^/]+\.xml$/.test(name)) continue
+    const xml = strFromU8(files[name])
+    if (!xml.includes('__folio-tip-')) continue
+    files[name] = strToU8(
+      xml.replace(/<w:hyperlink\b[^>]*>/g, (tag) =>
+        tag.replace(/\sw:anchor="([^"]*?)__folio-tip-(\d+)"/, (_a, frag: string, n: string) => `${frag ? ` w:anchor="${frag}"` : ''} w:tooltip="${esc(tips[Number(n)] ?? '')}"`),
+      ),
+    )
+  }
+  return zipSync(files)
+}
+
 export function withTextEffects(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes)
   let changed = false
@@ -2023,6 +2069,7 @@ function displayMarks(doc: FolioDoc): number {
 }
 
 export async function exportDocx(doc: FolioDoc, opts: ExportOptions = {}): Promise<ExportResult> {
+  doc = nearestCellAlign(computeFormulas(doc))
   // Les diagrammes et dispositions d'images : des images SVG (avec une image PNG de repli), relues comme tels à l'import.
   return new Exporter(graphicsAsImages(doc, chartLookOf(doc)), opts).run()
 }

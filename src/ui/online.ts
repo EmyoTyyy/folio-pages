@@ -12,13 +12,14 @@ import { blocksToMarkdown } from '../format/markdown-out'
 import type { Key } from '../i18n/dict'
 import { lang, t } from '../i18n/i18n'
 import { isOffline, OfflineError, openUrl } from '../net'
-import { AI_SITES, buildPrompt, extractAnswer, siteUrl, type AiSite } from '../online/ai'
+import { AI_QUICK, AI_SITES, buildPrompt, extractAnswer, siteUrl, type AiQuick, type AiSite } from '../online/ai'
 import { canDictate, Dictation, spokenToText } from '../online/dictate'
 import { downloadFamily, GOOGLE_FONTS, isFamilyName, type FontCategory } from '../online/fonts'
 import { cleanTerm, definitions, wikipediaSummary, type Definitions, type Summary } from '../online/lookup'
 import { creditOf, downloadPicture, searchPictures, type OnlinePicture } from '../online/pictures'
 import { reportDialog, reportSummary, writeClipboard } from './actions'
 import { openDialog, toast } from './dialog'
+import { popItem } from './popover'
 import { h, icon } from './dom'
 import { ICONS } from './icons'
 import { imageHooks } from './panels'
@@ -39,32 +40,90 @@ const netError = (e: unknown) => (e instanceof OfflineError ? t('offline.blocked
 
 // --- demander à une IA ------------------------------------------------------------------
 
-/** Ce qui a été envoyé à l'IA : la sélection d'alors (pour y remettre la réponse). */
-let pending: { site: AiSite; from: number; to: number; selection: boolean } | null = null
+/** Ce qui a été envoyé à l'IA : la sélection d'alors et son texte (pour y remettre la réponse, si elle n'a pas changé). */
+let pending: { site: AiSite; from: number; to: number; selection: boolean; text: string } | null = null
 
-/** IA → Demander à Claude / ChatGPT : la demande et le document copiés, le site ouvert à côté. */
-export function askAiDialog(app: FolioApp, site: AiSite = 'claude'): void {
-  const { from, to, empty } = app.state.selection
+const RECENT_KEY = 'folio-pages:ai-recent'
+/** Les dernières demandes (dans ce navigateur). */
+function recentRequests(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 10) : []
+  } catch {
+    return []
+  }
+}
+function rememberRequest(r: string): void {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([r, ...recentRequests().filter((x) => x !== r)].slice(0, 10)))
+  } catch {
+    /* stockage refusé : rien */
+  }
+}
+
+/**
+ * IA → Demander à une IA : la demande et le document copiés, le site ouvert à côté.
+ * `quick` : une action rapide (demande toute prête). Tout le document par défaut ;
+ * « la sélection seulement » si du texte est sélectionné.
+ */
+export function askAiDialog(app: FolioApp, site: AiSite = 'claude', quick?: AiQuick): void {
+  const sel0 = app.state.selection
+  const { from, to } = sel0
+  // Seulement un vrai passage de texte (pas un tableau des matières, une image… choisis d'un clic).
+  const hasText = sel0 instanceof TextSelection && !sel0.empty && app.state.doc.textBetween(from, to, ' ').trim().length > 0
   const which = h('select', { class: 'fp-input', 'data-field': 'ai-site' }, ...(Object.keys(AI_SITES) as AiSite[]).map((k) => h('option', { value: k }, AI_SITES[k].name))) as HTMLSelectElement
   which.value = site
+  const preset = quick ? AI_QUICK[quick] : null
   const request = h('textarea', { class: 'fp-input', rows: '4', 'data-field': 'ai-request', placeholder: t('aiw.placeholder'), maxlength: '4000' }) as HTMLTextAreaElement
-  const scope = h('select', { class: 'fp-input', 'data-field': 'ai-scope' }, h('option', { value: 'doc' }, t('aiw.scopeDoc')), h('option', { value: 'selection', ...(empty ? { disabled: '' } : {}) }, t('aiw.scopeSelection'))) as HTMLSelectElement
-  scope.value = empty ? 'doc' : 'selection'
+  if (preset) request.value = lang() === 'fr' ? preset.fr : preset.en
+  const scope = h('select', { class: 'fp-input', 'data-field': 'ai-scope' }, h('option', { value: 'doc' }, t('aiw.scopeDoc')), h('option', { value: 'selection', ...(hasText ? {} : { disabled: '' }) }, t('aiw.scopeSelection'))) as HTMLSelectElement
+  scope.value = preset?.selection && hasText ? 'selection' : 'doc'
+  const recent = recentRequests()
+  const recentSel = recent.length
+    ? (h('select', { class: 'fp-input', 'data-field': 'ai-recent' }, h('option', { value: '' }, t('aiw.recent')), ...recent.map((r) => h('option', { value: r }, r.length > 90 ? `${r.slice(0, 88)}…` : r))) as HTMLSelectElement)
+    : null
+  recentSel?.addEventListener('change', () => {
+    if (recentSel.value) request.value = recentSel.value
+    recentSel.value = ''
+    request.focus()
+  })
   const error = h('p', { class: 'fp-field-error', role: 'alert' })
+  /** La demande complète (consigne, format attendu, contenu). */
+  const prompt = () =>
+    buildPrompt({
+      request: request.value,
+      lang: lang(),
+      ...(scope.value === 'selection' ? { selection: selectionMarkdown(app, from, to) } : { json: app.json(true) }),
+    })
   openDialog({
     name: 'ask-ai',
     title: t('aiw.title'),
     wide: true,
     focus: request,
     body: [
-      h('p', { class: 'fp-form__hint' }, t('aiw.intro')),
       h('div', { class: 'fp-form--grid' }, row(t('aiw.site'), which), row(t('aiw.scope'), scope)),
       row(t('aiw.request'), request),
-      h('p', { class: 'fp-form__hint' }, t('aiw.privacy')),
+      ...(recentSel ? [row(t('aiw.recentLabel'), recentSel)] : []),
       error,
     ],
     actions: [
       { label: t('action.cancel'), value: 'cancel' },
+      {
+        // Pour une autre IA : la demande copiée, rien d'ouvert.
+        label: t('aiw.copyOnly'),
+        value: 'copy',
+        run: async () => {
+          if (!request.value.trim()) {
+            error.textContent = t('aiw.empty')
+            return false
+          }
+          rememberRequest(request.value.trim())
+          const ok = await writeClipboard(prompt())
+          pending = { site: which.value as AiSite, from, to, selection: scope.value === 'selection', text: app.state.doc.textBetween(from, to, '\n', '\ufffc') }
+          toast(t(ok ? 'aiw.copied' : 'aiw.openedNoCopy', { site: '' }), { kind: ok ? 'success' : 'info', timeout: 12000, action: { label: t('aiw.pasteNow'), run: () => pasteAiAnswerDialog(app) } })
+          return true
+        },
+      },
       {
         label: t('aiw.go'),
         value: 'ok',
@@ -77,18 +136,15 @@ export function askAiDialog(app: FolioApp, site: AiSite = 'claude'): void {
           if (blockedOffline()) return false
           const s = which.value as AiSite
           const sel = scope.value === 'selection'
-          const prompt = buildPrompt({
-            request: request.value,
-            lang: lang(),
-            ...(sel ? { selection: selectionMarkdown(app, from, to) } : { json: app.json(true) }),
-          })
-          const copied = await writeClipboard(prompt)
-          const { url, prefilled } = siteUrl(s, prompt)
+          rememberRequest(request.value.trim())
+          const text = prompt()
+          const copied = await writeClipboard(text)
+          const { url, prefilled } = siteUrl(s, text)
           // Une fenêtre à part, à droite de l'écran : le document reste visible.
           const w = Math.min(560, Math.round(screen.availWidth * 0.4))
           const opened = !isOffline() && window.open(url, 'folio-ai', `popup,noopener,noreferrer,width=${w},height=${screen.availHeight},left=${screen.availWidth - w},top=0`)
           if (opened === false) return false
-          pending = { site: s, from, to, selection: sel }
+          pending = { site: s, from, to, selection: sel, text: app.state.doc.textBetween(from, to, '\n', '\ufffc') }
           toast(t(prefilled ? 'aiw.openedPrefilled' : copied ? 'aiw.openedCopied' : 'aiw.openedNoCopy', { site: AI_SITES[s].name }), {
             kind: 'info',
             timeout: 14000,
@@ -116,11 +172,18 @@ function selectionMarkdown(app: FolioApp, from: number, to: number): string {
 
 /** IA → Coller la réponse : un document JSON remplace le document ; du Markdown, la sélection d'alors. */
 export function pasteAiAnswerDialog(app: FolioApp): void {
+  /** Le passage envoyé est-il toujours à sa place, inchangé ? */
+  const samePassage = () => {
+    const p = pending
+    if (!p?.selection) return false
+    const size = app.state.doc.content.size
+    return p.to <= size && app.state.doc.textBetween(p.from, p.to, '\n', '\ufffc') === p.text
+  }
   const area = h('textarea', { class: 'fp-code fp-code--tall', 'data-field': 'ai-answer', spellcheck: 'false', placeholder: t('aiw.answerPlaceholder') }) as HTMLTextAreaElement
   const what = h('p', { class: 'fp-form__hint', 'data-field': 'ai-answer-kind', 'aria-live': 'polite' })
   const describe = () => {
     const a = extractAnswer(area.value)
-    what.textContent = !a ? '' : a.kind === 'json' ? t('aiw.willReplaceDoc') : pending?.selection ? t('aiw.willReplaceSelection') : t('aiw.willInsert')
+    what.textContent = !a ? '' : a.kind === 'bad' ? t('aiw.answerBad') : a.kind === 'json' ? t('aiw.willReplaceDoc') : pending?.selection && samePassage() ? t('aiw.willReplaceSelection') : t('aiw.willInsert')
   }
   area.addEventListener('input', describe)
   const fromClipboard = h('button', { type: 'button', class: 'fp-btn', 'data-ai-clipboard': '' }, t('aiw.fromClipboard'))
@@ -151,6 +214,10 @@ export function pasteAiAnswerDialog(app: FolioApp): void {
             error.textContent = t('aiw.answerEmpty')
             return false
           }
+          if (a.kind === 'bad') {
+            error.textContent = t('aiw.answerBad')
+            return false
+          }
           if (a.kind === 'json') {
             const res = app.loadInto(a.json)
             if (!res.ok) {
@@ -161,11 +228,20 @@ export function pasteAiAnswerDialog(app: FolioApp): void {
             toast(summary ? `${t('aiw.applied')} ${summary}` : t('aiw.applied'), { kind: summary ? 'warning' : 'success', action: summary ? { label: t('action.details'), run: () => reportDialog(app) } : undefined })
           } else {
             const p = pending
+            const same = samePassage()
             app.run((state, dispatch) => {
-              const size = state.doc.content.size
-              let tr = state.tr
-              if (p?.selection && p.to <= size) tr = tr.setSelection(TextSelection.create(tr.doc, p.from, p.to))
-              dispatch?.(tr.replaceSelection(markdownSlice(a.md)).scrollIntoView())
+              const tr = state.tr
+              if (p?.selection && same) {
+                // Le passage envoyé, toujours là tel quel : la réponse le remplace.
+                tr.setSelection(TextSelection.create(tr.doc, p.from, p.to)).replaceSelection(markdownSlice(a.md))
+              } else {
+                // Sinon, après le bloc du curseur : rien n'est remplacé (un sommaire choisi d'un clic reste).
+                const sel = state.selection
+                const $to = state.doc.resolve(sel.to)
+                const at = sel instanceof TextSelection && sel.empty && !$to.parent.isTextblock ? sel.to : $to.depth > 0 && $to.parent.isTextblock ? $to.after() : sel.to
+                tr.replaceRange(at, at, markdownSlice(a.md))
+              }
+              dispatch?.(tr.scrollIntoView())
               return true
             })
             toast(t('aiw.applied'), { kind: 'success' })
@@ -585,4 +661,19 @@ function row(label: string, control: HTMLElement, hint?: string): HTMLElement {
   const id = control.id || `fp-on-${++seq}`
   control.id = id
   return h('div', { class: 'fp-form__row' }, h('label', { class: 'fp-label', for: id }, label), control, hint ? h('p', { class: 'fp-form__hint' }, hint) : null)
+}
+
+/** IA → Actions rapides : sur la sélection (les réécritures) ou sur tout le document. */
+export function aiQuickMenu(app: FolioApp): HTMLElement {
+  const item = (k: AiQuick) => popItem(t(`aiw.quick.${k}` as Key), () => askAiDialog(app, 'claude', k), { 'data-ai-quick': k })
+  const keys = Object.keys(AI_QUICK) as AiQuick[]
+  return h(
+    'div',
+    { class: 'fp-pop__list' },
+    h('div', { class: 'fp-pop__heading' }, t('aiw.quickSelection')),
+    ...keys.filter((k) => AI_QUICK[k].selection).map(item),
+    h('div', { class: 'fp-pop__sep', role: 'separator' }),
+    h('div', { class: 'fp-pop__heading' }, t('aiw.quickDocument')),
+    ...keys.filter((k) => !AI_QUICK[k].selection).map(item),
+  )
 }

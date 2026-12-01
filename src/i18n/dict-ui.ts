@@ -53,7 +53,7 @@ export const UI_DICT = {
   'mode.editing': { fr: 'Édition', en: 'Editing' },
   'mode.editingHint': { fr: 'Modifier le document directement', en: 'Edit the document directly' },
   'mode.reviewing': { fr: 'Révision', en: 'Reviewing' },
-  'mode.reviewingHint': { fr: 'Les modifications deviennent des suggestions (suivi)', en: 'Edits become suggestions (tracked)' },
+  'mode.reviewingHint': { fr: 'Les modifications deviennent des suggestions', en: 'Edits become suggestions' },
   'mode.viewing': { fr: 'Lecture', en: 'Viewing' },
   'mode.viewingHint': { fr: 'Lire sans rien modifier', en: 'Read without changing anything' },
   'bar.share': { fr: 'Partager', en: 'Share' },

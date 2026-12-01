@@ -107,7 +107,7 @@ function tagChip(label: string): HTMLElement {
 }
 
 /** La transaction ne change que du texte (ou ses marques) à l'intérieur d'un même bloc de texte. */
-function textOnly(tr: Transaction): boolean {
+export function textOnly(tr: Transaction): boolean {
   return tr.steps.every((step, i) => {
     if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) return true
     if (!(step instanceof ReplaceStep)) return false

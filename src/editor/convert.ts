@@ -79,7 +79,7 @@ function marksOf(r: Marks): readonly Mark[] {
   for (const f of RUN_FLAGS) if (r[f]) list.push(schema.marks[f].create())
   for (const [key, [mark, attr]] of Object.entries(VALUE_MARKS)) {
     const v = r[key as keyof typeof VALUE_MARKS]
-    if (v !== undefined && v !== null && v !== '') list.push(schema.marks[mark].create({ [attr]: v }))
+    if (v !== undefined && v !== null && v !== '') list.push(schema.marks[mark].create({ [attr]: v, ...(key === 'link' && r.linkTip ? { title: r.linkTip } : {}) }))
   }
   for (const id of r.comments ?? []) list.push(schema.marks.comment.create({ id }))
   if (r.inserted) list.push(schema.marks.insertion.create({ author: r.inserted.author, date: r.inserted.date }))
@@ -101,6 +101,7 @@ function marksFrom(node: PMNode): Marks {
     else if ((FLAG_MARKS as readonly string[]).includes(m.type.name)) r[m.type.name] = true
     else {
       for (const [key, [mark, attr]] of Object.entries(VALUE_MARKS)) if (mark === m.type.name) r[key] = m.attrs[attr]
+      if (m.type.name === 'link' && m.attrs.title) r.linkTip = m.attrs.title
     }
   }
   return cleanMarks(r)
@@ -169,7 +170,7 @@ export function runsToInline(items: Inline[]): PMNode[] {
       continue
     }
     if (!isRun(r) && r.type === 'field') {
-      out.push(n.field.create({ name: r.name, format: r.format }, null, marks))
+      out.push(n.field.create({ name: r.name, format: r.format, expr: r.expr ?? '' }, null, marks))
       continue
     }
     if (!isRun(r) && r.type === 'formfield') {
@@ -291,7 +292,7 @@ function tableNode(b: BlockOf<'table'>, ctx: ToCtx): PMNode | null {
         null,
         row.map((c: TableCell) =>
           (b.header && r === 0 ? n.table_header : n.table_cell).create(
-            { colspan: c.colspan, rowspan: c.rowspan, colwidth: null, bg: c.bg ?? null, valign: c.valign ?? null, textDir: c.textDir ?? null },
+            { colspan: c.colspan, rowspan: c.rowspan, colwidth: null, bg: c.bg ?? null, valign: c.valign ?? null, textDir: c.textDir ?? null, position: c.position ? [...c.position] : null },
             cellNodes(c.blocks, ctx),
           ),
         ),
@@ -578,7 +579,7 @@ export function inlineToRuns(node: PMNode): Inline[] {
   const items: Inline[] = []
   node.forEach((child) => {
     const marks = marksFrom(child)
-    if (child.type === n.field) items.push({ type: 'field', name: child.attrs.name as FieldName, format: child.attrs.format, ...marks })
+    if (child.type === n.field) items.push({ type: 'field', name: child.attrs.name as FieldName, format: child.attrs.format, ...(child.attrs.name === 'formula' ? { expr: child.attrs.expr as string } : {}), ...marks })
     else if (child.type === n.formfield) items.push(formFrom({ type: 'formfield', ...child.attrs, ...marks }))
     else if (child.type === n.attachment) {
       const a = child.attrs
@@ -786,6 +787,7 @@ function pmBlock(node: PMNode, ctx: FromCtx): Block | null {
           if (cell.attrs.bg) c.bg = cell.attrs.bg
           if (cell.attrs.valign) c.valign = cell.attrs.valign
           if (cell.attrs.textDir) c.textDir = cell.attrs.textDir
+          if (Array.isArray(cell.attrs.position)) c.position = [...(cell.attrs.position as [number, number])]
           cells.push(c)
         })
         rows.push(cells)

@@ -20,6 +20,7 @@ import {
   setCitationStyleCmd,
 } from '../editor/refs'
 import { schema } from '../editor/schema'
+import { anchorSlug } from '../format/documents'
 import { IMPORT_LIMITS, parseSources, toBibtex, toCslJson, toRis, type SourceFormat } from '../refs/formats'
 import { downloadFile, fileNameFor } from '../file/save'
 import { pickFile } from './panels'
@@ -886,4 +887,56 @@ export function bibliographyMenu(app: FolioApp): HTMLElement {
     popItem(t('bib.insert'), () => ins(''), { 'data-bib': 'plain' }),
     popItem(t('bib.all'), () => ins(t('bib.bibliography'), true), { 'data-bib': 'all' }),
   )
+}
+
+/**
+ * Clic droit → Copier le lien vers cet emplacement : le titre du curseur (son texte
+ * sert d'ancre), sinon un signet posé au début du paragraphe. Collé dans le texte,
+ * c'est un renvoi interne ; collé dans la barre d'adresse, le fichier s'ouvre là.
+ */
+export async function copyLinkToHere(app: FolioApp): Promise<void> {
+  const state = app.state
+  const { $from } = state.selection
+  const block = $from.parent.isTextblock ? $from.parent : null
+  let anchor: string | null = null
+  let label = ''
+  if (block?.type === n.heading && anchorSlug(block.textContent)) {
+    anchor = anchorSlug(block.textContent)
+    label = block.textContent.trim()
+  } else if (block) {
+    const start = $from.start()
+    // Un signet déjà au début du paragraphe : on le reprend.
+    const first = block.firstChild
+    if (first?.type === n.bookmark) anchor = first.attrs.name as string
+    else if (app.view.editable) {
+      const taken = new Set<string>()
+      state.doc.descendants((node) => void (node.type === n.bookmark && taken.add(node.attrs.name as string)))
+      let name = ''
+      do name = `lien_${Math.random().toString(36).slice(2, 8)}`
+      while (taken.has(name))
+      app.view.dispatch(state.tr.insert(start, n.bookmark.create({ name })))
+      anchor = name
+    } else {
+      // En lecture (rien ne s'ajoute) : le titre de la partie.
+      for (let i = $from.index(0); i >= 0 && !anchor; i--) {
+        const b = state.doc.child(i)
+        if (b.type === n.heading && anchorSlug(b.textContent)) anchor = anchorSlug(b.textContent)
+      }
+    }
+    label = block.textContent.trim().slice(0, 60) || t('link.here')
+  }
+  if (!anchor) return void toast(t('link.copyNothing'), { kind: 'info' })
+  // Plusieurs documents dans le fichier : le lien nomme celui-ci.
+  const ref = app.documents.length > 1 ? `${app.activeKey}:${anchor}` : anchor
+  const href = `#${encodeURIComponent(ref).replace(/%3A/gi, ':')}`
+  const url = location.href.split('#')[0] + href
+  const html = `<a href="${href}">${label.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</a>`
+  try {
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([url], { type: 'text/plain' }) })])
+    } else await navigator.clipboard.writeText(url)
+    toast(t('link.copiedHere'), { kind: 'success' })
+  } catch {
+    toast(t('link.copyFailed'), { kind: 'error' })
+  }
 }

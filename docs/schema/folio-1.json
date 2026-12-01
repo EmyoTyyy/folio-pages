@@ -3942,6 +3942,16 @@
             "tbrl",
             "btlr"
           ]
+        },
+        "position": {
+          "description": "Custom alignment: where the text sits in the cell, in percent [horizontal, vertical]; [0, 0] is the top left, [50, 50] the centre. Prefer valign and the paragraph \"align\" for the nine usual places.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "maxItems": 2
         }
       },
       "additionalProperties": false
@@ -5728,6 +5738,11 @@
               "type": "string",
               "maxLength": 2048
             },
+            "linkTip": {
+              "description": "ScreenTip of the link: a hint shown when the pointer rests on it (with \"link\" only).",
+              "type": "string",
+              "maxLength": 255
+            },
             "color": {
               "description": "Text colour: \"#rrggbb\" or a theme colour (text, accent1 … accent6).",
               "type": "string",
@@ -6006,14 +6021,20 @@
                 "modified",
                 "page",
                 "pages",
-                "filename"
+                "filename",
+                "formula"
               ]
             },
             "format": {
-              "description": "Date or time pattern, for example \"DD/MM/YYYY\" or \"HH:mm\". Empty: the usual format.",
+              "description": "Date or time pattern, for example \"DD/MM/YYYY\" or \"HH:mm\"; for a formula, a number format such as \"0.00\" or \"# ##0 €\". Empty: the usual format.",
               "type": "string",
               "maxLength": 60,
               "default": ""
+            },
+            "expr": {
+              "description": "With name \"formula\" (in a table cell): SUM(ABOVE), AVERAGE(LEFT), B2*C2, ROUND(A1;2)… Ranges ABOVE, BELOW, LEFT, RIGHT, A1, A1:B3; functions SUM, AVERAGE, COUNT, MIN, MAX, PRODUCT, ROUND, ABS, INT, MOD, IF.",
+              "type": "string",
+              "maxLength": 200
             },
             "bold": {
               "type": "boolean"
@@ -6051,6 +6072,11 @@
               "description": "Link target: https://…, mailto:…, tel:… or #anchor.",
               "type": "string",
               "maxLength": 2048
+            },
+            "linkTip": {
+              "description": "ScreenTip of the link: a hint shown when the pointer rests on it (with \"link\" only).",
+              "type": "string",
+              "maxLength": 255
             },
             "color": {
               "description": "Text colour: \"#rrggbb\" or a theme colour (text, accent1 … accent6).",
@@ -6308,7 +6334,7 @@
             "type",
             "name"
           ],
-          "description": "A value computed when the document is shown, such as the page number. In md, write {{page}}."
+          "description": "A value computed when the document is shown, such as the page number, or a table formula. In md, write {{page}} or {{=SUM(ABOVE)}}."
         },
         {
           "type": "object",
@@ -6505,6 +6531,11 @@
               "description": "Link target: https://…, mailto:…, tel:… or #anchor.",
               "type": "string",
               "maxLength": 2048
+            },
+            "linkTip": {
+              "description": "ScreenTip of the link: a hint shown when the pointer rests on it (with \"link\" only).",
+              "type": "string",
+              "maxLength": 255
             },
             "color": {
               "description": "Text colour: \"#rrggbb\" or a theme colour (text, accent1 … accent6).",
@@ -6812,6 +6843,11 @@
               "description": "Link target: https://…, mailto:…, tel:… or #anchor.",
               "type": "string",
               "maxLength": 2048
+            },
+            "linkTip": {
+              "description": "ScreenTip of the link: a hint shown when the pointer rests on it (with \"link\" only).",
+              "type": "string",
+              "maxLength": 255
             },
             "color": {
               "description": "Text colour: \"#rrggbb\" or a theme colour (text, accent1 … accent6).",
@@ -7161,6 +7197,11 @@
               "description": "Link target: https://…, mailto:…, tel:… or #anchor.",
               "type": "string",
               "maxLength": 2048
+            },
+            "linkTip": {
+              "description": "ScreenTip of the link: a hint shown when the pointer rests on it (with \"link\" only).",
+              "type": "string",
+              "maxLength": 255
             },
             "color": {
               "description": "Text colour: \"#rrggbb\" or a theme colour (text, accent1 … accent6).",
@@ -7556,6 +7597,11 @@
               "description": "Link target: https://…, mailto:…, tel:… or #anchor.",
               "type": "string",
               "maxLength": 2048
+            },
+            "linkTip": {
+              "description": "ScreenTip of the link: a hint shown when the pointer rests on it (with \"link\" only).",
+              "type": "string",
+              "maxLength": 255
             },
             "color": {
               "description": "Text colour: \"#rrggbb\" or a theme colour (text, accent1 … accent6).",
@@ -8075,6 +8121,12 @@
               "minimum": -100000,
               "maximum": 100000
             },
+            "next": {
+              "description": "Linked text boxes: the id of the shape where the text that does not fit continues. The whole text stays in the first box; the next ones have none of their own.",
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
             "fixed": {
               "description": "Fixed position on the page: \"y\" is counted from the top edge of the page instead of the paragraph, so the shape stays put when the text above it changes (it stays on the page of its paragraph).",
               "type": "boolean",
@@ -8510,6 +8562,11 @@
               "description": "Link target: https://…, mailto:…, tel:… or #anchor.",
               "type": "string",
               "maxLength": 2048
+            },
+            "linkTip": {
+              "description": "ScreenTip of the link: a hint shown when the pointer rests on it (with \"link\" only).",
+              "type": "string",
+              "maxLength": 255
             },
             "color": {
               "description": "Text colour: \"#rrggbb\" or a theme colour (text, accent1 … accent6).",

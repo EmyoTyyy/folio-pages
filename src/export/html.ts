@@ -233,7 +233,7 @@ export class HtmlWriter {
     if (r.bold) s = `<strong>${s}</strong>`
     if (r.link) {
       const href = safeHref(r.link)
-      if (href) s = `<a${this.attr('href', href)}>${s}</a>`
+      if (href) s = `<a${this.attr('href', href)}${r.linkTip ? this.attr('title', r.linkTip) : ''}>${s}</a>`
     }
     return s
   }

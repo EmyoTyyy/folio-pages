@@ -14,6 +14,7 @@ import { openDialog } from './dialog'
 import { h } from './dom'
 import { ICON_SET } from './iconset'
 import { colorPalette } from './palette'
+import { closePopovers, Popover } from './popover'
 import * as P from './panels'
 
 const CATEGORIES = ['people', 'communication', 'work', 'places', 'nature', 'objects', 'symbols', 'science', 'food'] as const
@@ -140,14 +141,32 @@ export function iconsDialog(app: FolioApp): void {
   })
   const more = h('button', { type: 'button', class: 'fp-btn fp-btn--small', 'data-action': 'icons-online', disabled: isOffline() }, t('icons.online'))
   more.addEventListener('click', () => void searchOnline())
-  const palette = colorPalette({ theme: app.theme, current: null, noneLabel: t('icons.defaultColor'), onPick: (c) => setColor(c) })
+  // La couleur : une palette qui s'ouvre à côté de son bouton, par-dessus la fenêtre (la grille reste en place).
+  const colorBtn = h('button', { type: 'button', class: 'fp-icons__colorbtn', 'data-action': 'icons-color', 'aria-haspopup': 'dialog' }, swatch, t('icons.color')) as HTMLButtonElement
+  let picked: string | null = null
+  colorBtn.addEventListener('click', () => {
+    new Popover({
+      anchor: colorBtn,
+      name: 'icons-color',
+      content: colorPalette({
+        theme: app.theme,
+        current: picked,
+        noneLabel: t('icons.defaultColor'),
+        onPick: (c) => {
+          picked = c
+          setColor(c)
+          closePopovers()
+        },
+      }),
+    })
+  })
   const dlg = openDialog({
     name: 'icons',
     title: t('icons.title'),
     wide: true,
     focus: query,
     body: [
-      h('div', { class: 'fp-icons__bar' }, query, h('details', { class: 'fp-icons__color' }, h('summary', {}, swatch, t('icons.color')), palette)),
+      h('div', { class: 'fp-icons__bar' }, query, colorBtn),
       grid,
       h('div', { class: 'fp-icons__more' }, more, onlineStatus),
       online,

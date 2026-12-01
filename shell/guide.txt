@@ -124,7 +124,8 @@
   · "content": runs, e.g. ["plain ", { "text": "bold", "bold": true }].
     Run marks: "bold", "italic", "underline" (with "underlineStyle":
     double, thick, dotted, dashed, wavy, and "underlineColor"), "strike",
-    "code", "sup", "sub", "link" (https://…, mailto:…, #anchor), "color"
+    "code", "sup", "sub", "link" (https://…, mailto:…, #anchor) with an
+    optional "linkTip" (hover hint), "color"
     ("#rrggbb" or "accent1"…"accent6"), "highlight" ("yellow"…), "font",
     "size" (points), "caps", "smallcaps", "letterSpacing", "lang"; effects
     "outline", "shadow" (true), "glow", "textBorder", "textShading"
@@ -167,7 +168,11 @@
   · tables: "style" (grid, lines, zebra, boxed, minimal), "widths" in
     points, "repeatHeader": true (header row on every page), "firstColumn",
     "border" (a colour), "rowHeight" (points); cells: "bg", "valign",
-    "textDir": "tbrl" (vertical).
+    "textDir": "tbrl" (vertical). A total in a cell: {{=SUM(ABOVE)}}
+    (also LEFT, A1, B2:C4, AVERAGE, MIN, MAX, ROUND…; "# 0.00" after the
+    formula sets the number format); it updates when the numbers change.
+  · linked text boxes: "next": "<id of another text box>" — the text that
+    does not fit continues there (all the text stays in the first box).
   · charts: "legend", "horizontal" (bars).
   · "theme": { "name": "classic" } (folio, classic, modern, slate, ink,
     system); its colours accent1…accent6 can be used by name everywhere.

@@ -39,7 +39,7 @@ export function calloutMenu(app: FolioApp, pos: number, anchor: HTMLElement): vo
       tagsDialog(app, true)
     }, { 'data-callout-action': 'tags' }),
     h('div', { class: 'fp-pop__sep', role: 'separator' }),
-    popItem(t('callout.renameAction'), () => (anchor.parentElement?.querySelector('.fp-callout__title') as HTMLElement | null)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), { 'data-callout-action': 'rename' }),
+    popItem(t('callout.renameAction'), () => (anchor.parentElement?.querySelector('.fp-callout__title') as HTMLElement | null)?.dispatchEvent(new CustomEvent('fp-rename')), { 'data-callout-action': 'rename' }),
     popItem(t('callout.remove'), () => {
       const n = app.state.doc.nodeAt(pos)
       if (n?.type === schema.nodes.callout) app.view.dispatch(app.state.tr.replaceWith(pos, pos + n.nodeSize, n.content).scrollIntoView())

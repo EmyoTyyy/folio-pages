@@ -97,6 +97,11 @@ export function drawSheets(layer: HTMLElement, overlay: HTMLElement, input: Shee
       sheet.append(frame)
     }
     if (input.watermark) sheet.append(watermarkElement(input.watermark, g))
+    // Quadrillage (Affichage → Quadrillage) : sur la zone du texte, montré par une classe de l'application.
+    const grid = document.createElement('div')
+    grid.className = 'fp-sheet__grid'
+    grid.style.cssText = `left:${g.left.toFixed(2)}px;top:${g.top.toFixed(2)}px;width:${g.contentWidth.toFixed(2)}px;height:${g.contentHeight.toFixed(2)}px`
+    sheet.append(grid)
     layer.append(sheet)
     const ctx: FieldContext = { ...input.fields, page: spec.number, pages: n, formatPage: () => spec.label }
     for (const kind of ['headers', 'footers'] as const) {

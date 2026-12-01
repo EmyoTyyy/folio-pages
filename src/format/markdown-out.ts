@@ -4,6 +4,7 @@
 // barré, formules. Le reste (images, notes, champs) est laissé de côté ou réduit
 // à son texte.
 
+import { fieldToken } from './fields'
 import { chartRows } from './chart'
 import { diagramBullets } from './diagram'
 import { picturesBullets } from './pictures'
@@ -18,7 +19,7 @@ export function inlineMarkdown(items: Inline[]): string {
   for (const x of items) {
     if (!isRun(x)) {
       if (x.type === 'math') out += `$${x.tex}$`
-      else if (x.type === 'field') out += `{{${x.name}${x.format ? ':' + x.format : ''}}}`
+      else if (x.type === 'field') out += fieldToken(x)
       else if (x.type === 'attachment') out += escapeMd(`[${x.name}]`)
       continue
     }
@@ -35,7 +36,7 @@ export function inlineMarkdown(items: Inline[]): string {
     if (x.strike) s = `~~${s}~~`
     if (x.italic) s = `*${s}*`
     if (x.bold) s = `**${s}**`
-    if (x.link && /^(https?:|mailto:|#)/.test(x.link)) s = `[${s}](${x.link})`
+    if (x.link && /^(https?:|mailto:|#)/.test(x.link)) s = `[${s}](${x.link}${x.linkTip ? ` "${x.linkTip.replace(/"/g, '\\"')}"` : ''})`
     out += lead + s + trail
   }
   return out

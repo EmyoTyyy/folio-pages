@@ -9,6 +9,14 @@
 // surligné (couleurs mêlées comprises) est un résultat ; avec un texte, seuls
 // les résultats entièrement surlignés comptent.
 //
+// Mise en forme (0.21) : chercher du texte gras, d'un style… (sans texte :
+// chaque passage ainsi mis en forme) ; remplacer avec une mise en forme (un
+// remplacement vide avec une mise en forme ne change que la mise en forme).
+// Caractères spéciaux (hors expressions régulières) : ^t tabulation, ^l saut de
+// ligne, ^# chiffre, ^$ lettre, ^? caractère, ^w espaces, ^s espace insécable,
+// ^- trait d'union conditionnel, ^~ insécable, ^+ tiret cadratin, ^= demi-
+// cadratin, ^^ accent circonflexe ; dans le remplacement, ^& le texte trouvé.
+//
 // Les notes de bas de page et de fin sont cherchées aussi : leurs résultats
 // viennent à la place de l'appel de note, dans l'ordre du texte. Leurs
 // positions sont celles du contenu de la note (le petit éditeur qui l'ouvre a
@@ -28,6 +36,84 @@ export interface FindQuery {
   wholeWord: boolean
   /** Ne garder que le texte surligné (au surligneur, pas la trame de caractère). */
   highlighted?: boolean
+  /** Ne garder que le texte ainsi mis en forme. */
+  format?: FindFormat
+  /** Mise en forme donnée au texte remplacé. */
+  replaceFormat?: FindFormat
+}
+
+/** Mise en forme cherchée (ou donnée en remplaçant) : chaque champ présent doit être vrai. */
+export interface FindFormat {
+  bold?: true
+  italic?: true
+  underline?: true
+  strike?: true
+  highlight?: true
+  /** Texte en couleur (cherché) ; une couleur #rrggbb (remplacement). */
+  color?: true | string
+  /** Style du paragraphe : normal, heading1…heading6, quote, ou un style du document. */
+  style?: string
+}
+
+export const FORMAT_KEYS = ['bold', 'italic', 'underline', 'strike', 'highlight', 'color', 'style'] as const
+
+/** La mise en forme cherchée, « texte surligné seulement » compris ; null s'il n'y en a pas. */
+export function formatOf(q: FindQuery): FindFormat | null {
+  const f: FindFormat = { ...(q.format ?? {}), ...(q.highlighted ? { highlight: true as const } : {}) }
+  return Object.keys(f).length ? f : null
+}
+
+/** Le style d'un bloc de texte, dans les noms du format (heading1…, normal, ou le sien). */
+export function styleOfBlock(block: PMNode): string {
+  if (block.type.name === 'heading') return `heading${block.attrs.level}`
+  return (block.attrs.style as string | null) ?? 'normal'
+}
+
+/** Passages d'un paragraphe qui ont la mise en forme cherchée (décalages dans blockText). */
+export function formatSpans(block: PMNode, f: FindFormat): Match[] {
+  if (f.style && styleOfBlock(block) !== f.style) return []
+  const m = block.type.schema.marks
+  const ok = (child: PMNode) =>
+    (!f.bold || !!m.bold.isInSet(child.marks)) &&
+    (!f.italic || !!m.italic.isInSet(child.marks)) &&
+    (!f.underline || !!m.underline.isInSet(child.marks)) &&
+    (!f.strike || !!m.strike.isInSet(child.marks)) &&
+    (!f.highlight || !!m.highlight.isInSet(child.marks)) &&
+    (!f.color || !!m.color.isInSet(child.marks))
+  const spans: Match[] = []
+  let off = 0
+  block.forEach((child) => {
+    if (ok(child)) {
+      const last = spans[spans.length - 1]
+      if (last && last.to === off) last.to = off + child.nodeSize
+      else spans.push({ from: off, to: off + child.nodeSize })
+    }
+    off += child.nodeSize
+  })
+  return spans
+}
+
+/** Caractères spéciaux d'une recherche sans expression régulière (le texte est déjà échappé). */
+function specialsToRegex(escaped: string): string {
+  return escaped
+    .replace(/\\\^\\\^/g, '\u0000')
+    .replace(/\\\^t/g, '\\t')
+    .replace(/\\\^l/g, '\\n')
+    .replace(/\\\^#/g, '\\p{Nd}')
+    .replace(/\\\^\\\$/g, '\\p{L}')
+    .replace(/\\\^\\\?/g, '[^\\n]')
+    .replace(/\\\^w/g, '[\\s\\u00a0\\u202f]+')
+    .replace(/\\\^s/g, '\\u00a0')
+    .replace(/\\\^-/g, '\\u00ad')
+    .replace(/\\\^~/g, '\\u2011')
+    .replace(/\\\^\\\+/g, '\\u2014')
+    .replace(/\\\^=/g, '\\u2013')
+    .replace(/\u0000/g, '\\^')
+}
+
+/** Caractères spéciaux d'un texte de remplacement (^t, ^l, ^&…). */
+export function replacementSpecials(text: string, found: string): string {
+  return text.replace(/\^([tlsw~+=&^-])/g, (all, c: string) => ({ t: '\t', l: '\n', s: '\u00a0', '~': '\u2011', '+': '\u2014', '=': '\u2013', '-': '\u00ad', '&': found, '^': '^', w: ' ' })[c] ?? all)
 }
 
 export interface Match {
@@ -72,7 +158,7 @@ export const findKey = new PluginKey<FindState>('folio-find')
 /** Expression de recherche ; null et un message si l'expression est invalide. */
 export function matcher(q: FindQuery): { re: RegExp | null; error: string | null } {
   if (!q.text) return { re: null, error: null }
-  let source = q.regex ? q.text : q.text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  let source = q.regex ? q.text : specialsToRegex(q.text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
   if (q.wholeWord) source = `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])`
   try {
     return { re: new RegExp(source, `gu${q.caseSensitive ? '' : 'i'}`), error: null }
@@ -111,7 +197,8 @@ export function highlightedSpans(block: PMNode): Match[] {
 export function findMatches(doc: PMNode, q: FindQuery, inNotes = true): { matches: Match[]; error: string | null; truncated: boolean } {
   const { re, error } = matcher(q)
   const matches: Match[] = []
-  const onlyHighlights = !!q.highlighted && !q.text
+  const fmt = formatOf(q)
+  const onlyHighlights = !!fmt && !q.text
   if (!re && !onlyHighlights) return { matches, error, truncated: false }
   let truncated = false
   const notes: { node: PMNode; pos: number }[] = []
@@ -121,7 +208,7 @@ export function findMatches(doc: PMNode, q: FindQuery, inNotes = true): { matche
     if (inNotes) node.forEach((child, off) => {
       if (child.type.name === 'note') notes.push({ node: child, pos: pos + 1 + off })
     })
-    const spans = q.highlighted ? highlightedSpans(node) : null
+    const spans = fmt ? formatSpans(node, fmt) : null
     if (spans) {
       if (!spans.length) return false
       if (onlyHighlights) {
@@ -196,7 +283,7 @@ function currentFor(matches: Match[], state: EditorState): number {
  * y être), ou le premier après la sélection.
  */
 function compute(state: EditorState, query: FindQuery | null, wanted?: Match): FindState {
-  if (!query || !(query.text || query.highlighted)) return { query, matches: [], current: -1, error: null, truncated: false, decorations: DecorationSet.empty }
+  if (!query || !(query.text || formatOf(query))) return { query, matches: [], current: -1, error: null, truncated: false, decorations: DecorationSet.empty }
   const { matches, error, truncated } = findMatches(state.doc, query)
   const { from, to } = state.selection
   let current = wanted ? matches.findIndex((m) => sameMatch(wanted, m)) : -1
@@ -301,7 +388,7 @@ function noteDocAt(doc: PMNode, pos: number): PMNode | null {
 }
 
 function replacementIn(doc: PMNode, m: Match, q: FindQuery, replacement: string): string {
-  if (!q.regex) return replacement
+  if (!q.regex) return replacementSpecials(replacement, doc.textBetween(m.from, m.to, '\n', '\ufffc'))
   const { re } = matcher(q)
   if (!re) return replacement
   const $from = doc.resolve(m.from)
@@ -311,7 +398,52 @@ function replacementIn(doc: PMNode, m: Match, q: FindQuery, replacement: string)
   local.lastIndex = offset
   const found = local.exec(text)
   if (!found) return replacement
-  return found[0].replace(new RegExp(re.source, re.flags.replace('g', '')), replacement)
+  return replacementSpecials(found[0].replace(new RegExp(re.source, re.flags.replace('g', '')), replacement), found[0])
+}
+
+/**
+ * Écrit un remplacement : le texte (« \n » devient un saut de ligne) avec la mise en forme
+ * de ce qu'il remplace, puis la mise en forme demandée. Remplacement vide avec une mise en
+ * forme : le texte reste, seule sa mise en forme change.
+ */
+function writeReplacement(tr: Transform, m: Match, text: string, q: FindQuery, raw: string): void {
+  const f = q.replaceFormat && Object.keys(q.replaceFormat).length ? q.replaceFormat : null
+  let end = m.to
+  if (!(f && raw === '')) {
+    const doc = tr.doc
+    const schema = doc.type.schema
+    const marks = doc.resolve(m.from).marksAcross(doc.resolve(m.to)) ?? doc.resolve(m.from).marks()
+    const nodes: PMNode[] = []
+    text.split('\n').forEach((piece, i) => {
+      if (i) nodes.push(schema.nodes.hard_break.create())
+      if (piece) nodes.push(schema.text(piece, marks))
+    })
+    if (nodes.length) tr.replaceWith(m.from, m.to, nodes)
+    else tr.delete(m.from, m.to)
+    end = m.from + nodes.reduce((a, x) => a + x.nodeSize, 0)
+  }
+  if (f) applyFormat(tr, m.from, end, f)
+}
+
+/** Donne une mise en forme à un passage (marques), et le style à ses paragraphes. */
+export function applyFormat(tr: Transform, from: number, to: number, f: FindFormat): void {
+  const mk = tr.doc.type.schema.marks
+  if (to > from) {
+    for (const k of ['bold', 'italic', 'underline', 'strike'] as const) if (f[k]) tr.addMark(from, to, mk[k].create())
+    if (f.highlight) tr.addMark(from, to, mk.highlight.create({ value: 'yellow' }))
+    if (typeof f.color === 'string') tr.addMark(from, to, mk.color.create({ value: f.color }))
+  }
+  if (f.style) {
+    const nodes = tr.doc.type.schema.nodes
+    const h = /^heading([1-6])$/.exec(f.style)
+    tr.doc.nodesBetween(from, Math.max(to, from + 1), (node, pos) => {
+      if (!node.isTextblock) return true
+      if (node.type !== nodes.paragraph && node.type !== nodes.heading) return false
+      if (h) tr.setNodeMarkup(pos, nodes.heading, { ...node.attrs, level: Number(h[1]) })
+      else tr.setNodeMarkup(pos, nodes.paragraph, { ...node.attrs, style: f.style === 'normal' ? null : f.style })
+      return false
+    })
+  }
 }
 
 /**
@@ -325,10 +457,8 @@ function replaceInNote(tr: Transaction, notePos: number, ms: Match[], q: FindQue
   const inner = noteDoc(node, assets)
   const t = new Transform(inner)
   for (const m of [...ms].sort((a, b) => b.from - a.from)) {
-    const text = replacementIn(inner, m, q, replacement)
-    // Le texte remplaçant prend la mise en forme de celui qu'il remplace (comme insertText).
-    if (text) t.replaceWith(m.from, m.to, inner.type.schema.text(text, inner.resolve(m.from).marksAcross(inner.resolve(m.to)) ?? []))
-    else t.delete(m.from, m.to)
+    // Le texte remplaçant prend la mise en forme de celui qu'il remplace.
+    writeReplacement(t, m, replacementIn(inner, m, q, replacement), q, replacement)
   }
   const { blocks } = pmToBlocks(t.doc, assets)
   tr.setNodeMarkup(notePos, null, { ...node.attrs, blocks })
@@ -354,9 +484,7 @@ export function replaceCurrent(replacement: string): Command {
         const all = findMatches(tr.doc, fs.query).matches
         next = all.find((x) => x.note === m.note && x.from >= m.to + shift) ?? all.find((x) => orderOf(x) > m.note! + 0.5)
       } else {
-        const text = replacementFor(state, m, fs.query, replacement)
-        if (text) tr.insertText(text, m.from, m.to)
-        else tr.delete(m.from, m.to)
+        writeReplacement(tr, m, replacementFor(state, m, fs.query, replacement), fs.query, replacement)
         const after = tr.mapping.map(m.to)
         // Le suivant se calcule sur le document modifié.
         next = findMatches(tr.doc, fs.query).matches.find((x) => orderOf(x) >= after)
@@ -387,9 +515,7 @@ export function replaceAll(replacement: string, onCount?: (n: number) => void): 
       for (let i = fs.matches.length - 1; i >= 0; i--) {
         const m = fs.matches[i]
         if (m.note !== undefined) continue
-        const text = replacementFor(state, m, fs.query, replacement)
-        if (text) tr.insertText(text, m.from, m.to)
-        else tr.delete(m.from, m.to)
+        writeReplacement(tr, m, replacementFor(state, m, fs.query, replacement), fs.query, replacement)
       }
       dispatch(tr.scrollIntoView())
     }

@@ -66,6 +66,11 @@ export function documentCss(theme: Theme, styles: Record<string, StyleDef>, font
   const para = styleCss({ spacing: normal.spacing, line: normal.line })
   rules.push(`${scope} p{${para}}`)
   for (let l = 1; l <= 6; l++) rules.push(`${scope} h${l}{${styleCss(resolveStyle(styles, `heading${l}`))}}`)
+  // Le texte d'une forme part du style Normal, même si la forme est ancrée dans un titre (il n'en hérite pas).
+  // Seulement les caractères (police, taille, couleur…) : ni marges, ni retraits, ni alignement (le texte d'une forme est centré).
+  const { spacing, indent, align, keepNext, keepLines, pageBreakBefore, shading, border, ...chars } = normal
+  void spacing, indent, align, keepNext, keepLines, pageBreakBefore, shading, border
+  rules.push(`${scope} .fp-shape__text{font-weight:400;font-style:normal;text-transform:none;letter-spacing:normal;font-variant:normal;${styleCss(chars)}}`)
   rules.push(`${scope} blockquote{${styleCss(stripBox(resolveStyle(styles, 'quote'), normal))}}`)
   rules.push(`${scope} pre{${styleCss(stripBox(resolveStyle(styles, 'code'), normal))}}`)
   rules.push(`${scope} figcaption{${styleCss(resolveStyle(styles, 'caption'))}}`)

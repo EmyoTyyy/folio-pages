@@ -61,7 +61,7 @@ export function withAuthor(app: FolioApp, then: (name: string) => void): void {
   openDialog({
     name: 'author-name',
     title: t('comment.whoTitle'),
-    body: [h('label', { class: 'fp-form__row' }, h('span', {}, t('comment.who')), field), h('p', { class: 'fp-muted' }, t('comment.whoHelp'))],
+    body: [h('label', { class: 'fp-form__row' }, h('span', {}, t('comment.who')), field)],
     focus: field,
     actions: [
       { label: t('action.cancel'), value: 'cancel' },

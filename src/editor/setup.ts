@@ -50,6 +50,7 @@ import { refsPlugin, type RefsHooks } from './refs'
 import { FigureView, FolioTableView, captionFocusPlugin, fieldsKey, fieldsPlugin, tocPlugin, type FieldContextProvider, type FigureHooks } from './views'
 import { CalloutView, type CalloutHooks } from './callout'
 import { displayPlugin } from './display'
+import { cellPositionPlugin } from './cellpos'
 import { ChartView, chartKeyPlugin, chartThemePlugin, type ChartHooks } from './chart'
 import { DiagramView, diagramPlugin, type DiagramHooks } from './diagram'
 import { PicturesView, picturesPlugin, type PicturesHooks } from './pictures'
@@ -165,7 +166,7 @@ export interface EditorContext {
 export function editorPlugins(ctx?: EditorContext): Plugin[] {
   const shortcut = (name: Parameters<NonNullable<EditorContext['onShortcut']>>[0]): Command => () => ctx?.onShortcut?.(name) ?? false
   // Entrée sur un fichier joint sélectionné : avant les raccourcis, qui remplaceraient la pastille.
-  const plugins: Plugin[] = [attachmentKeys(), outlinePlugin(), displayPlugin(ctx?.display?.labels ?? (() => ({ fold: '', unfold: '' })))]
+  const plugins: Plugin[] = [attachmentKeys(), outlinePlugin(), cellPositionPlugin(), displayPlugin(ctx?.display?.labels ?? (() => ({ fold: '', unfold: '' })))]
   // Les notes d'abord : Entrée sur un appel sélectionné ouvre la note (sinon Entrée le remplacerait).
   if (ctx?.notes) plugins.push(notesPlugin(ctx.notes))
   // Entrée sur une formule sélectionnée l'ouvre (avant le remplacement par Entrée).

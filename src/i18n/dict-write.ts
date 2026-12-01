@@ -19,6 +19,7 @@ export const WRITE_DICT = {
   'callout.caution': { fr: 'Attention', en: 'Caution' },
   'callout.kindMenu': { fr: 'Type d’encadré', en: 'Callout type' },
   'callout.rename': { fr: 'Cliquer pour renommer', en: 'Click to rename' },
+  'callout.renameFold': { fr: 'Cliquer pour ouvrir ou fermer, double-cliquer pour renommer', en: 'Click to open or close, double-click to rename' },
   'callout.renameAction': { fr: 'Renommer l’encadré', en: 'Rename callout' },
   'callout.remove': { fr: 'Retirer l’encadré (garder le texte)', en: 'Remove callout (keep the text)' },
   // --- défilement machine à écrire, paragraphes estompés

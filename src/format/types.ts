@@ -50,6 +50,8 @@ export interface Marks {
   /** Petites capitales. */
   smallcaps?: true
   link?: string
+  /** Info-bulle du lien (montrée au survol). */
+  linkTip?: string
   /** #rrggbb ou couleur du thème. */
   color?: string
   /** Surlignage nommé ou #rrggbb. */
@@ -150,14 +152,19 @@ export const FIELD_NAMES = [
   'page',
   'pages',
   'filename',
+  'formula',
 ] as const
 export type FieldName = (typeof FIELD_NAMES)[number]
 
 export interface FieldInline extends Marks {
   type: 'field'
   name: FieldName
-  /** Format de date ou d'heure (DD/MM/YYYY, HH:mm…) ; vide : format usuel de la langue. */
+  /** Format de date ou d'heure (DD/MM/YYYY, HH:mm…), ou de nombre pour une formule (0,00) ; vide : format usuel. */
   format: string
+  /** Formule (name « formula ») : SUM(ABOVE), A1*B2… (format/formula.ts). */
+  expr?: string
+  /** Résultat calculé pour les exports (computeFormulas) ; jamais enregistré. */
+  result?: string
 }
 
 /** Note de bas de page (ou de fin) : son appel dans le texte et son contenu. */
@@ -339,6 +346,8 @@ export interface ShapeInline {
   z?: number
   /** Position fixe sur la page : `y` se compte depuis le haut de la page (et non du paragraphe) ; le texte peut bouger, la forme reste. */
   fixed?: true
+  /** Zones de texte liées : l'identifiant de la forme où continue le texte qui ne tient pas (le texte reste dans la première). */
+  next?: string
   /** Remplissage et contour : couleur du thème, #rrggbb, ou « none ». */
   fill?: string
   line?: string
@@ -452,6 +461,8 @@ export interface TableCell {
   valign?: 'top' | 'middle' | 'bottom'
   /** Texte vertical : de haut en bas (tbrl) ou de bas en haut (btlr). */
   textDir?: 'tbrl' | 'btlr'
+  /** Alignement personnalisé : la place du texte dans la cellule, en % (horizontal, vertical ; 0 0 : en haut à gauche). */
+  position?: [number, number]
 }
 
 export interface Crop {

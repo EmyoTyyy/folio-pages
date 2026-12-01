@@ -74,18 +74,28 @@ function chooseDialog(app: FolioApp, changing: boolean): void {
 export function protectDialog(app: FolioApp): void {
   if (app.reading && app.lockedReadOnly) return
   if (!app.isProtected) return chooseDialog(app, false)
+  // Retirer la protection : le mot de passe actuel d'abord (quelqu'un d'autre devant l'écran ne la retire pas).
+  const current = passwordField('protect-current', t('protect.current'))
+  const error = h('p', { class: 'fp-field-error', role: 'alert' })
   openDialog({
     name: 'protect-manage',
     title: t('protect.changeTitle'),
-    body: [h('p', {}, t('protect.isOn')), h('p', { class: 'fp-warn' }, t('protect.warning'))],
+    focus: current.input,
+    body: [h('p', {}, t('protect.isOn')), h('p', { class: 'fp-warn' }, t('protect.warning')), current.row, error],
     actions: [
       {
         label: t('protect.remove'),
         value: 'remove',
         danger: true,
         run: () => {
+          if (current.input.value !== app.password) {
+            error.textContent = t(current.input.value ? 'protect.wrong' : 'protect.currentNeeded')
+            current.input.focus()
+            return false
+          }
           app.setPassword(null)
           toast(t('protect.removed'), { kind: 'info', timeout: 7000 })
+          return true
         },
       },
       { label: t('action.cancel'), value: 'cancel' },

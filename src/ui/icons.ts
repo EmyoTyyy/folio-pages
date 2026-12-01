@@ -228,6 +228,8 @@ export const RIBBON_ICONS = {
   callout: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 4.5v15" stroke-width="3"/><path d="M8.5 9h8M8.5 13h8M8.5 16.5h5"/>'),
   checklist: svg('<rect x="3.5" y="4" width="5" height="5" rx="1"/><path d="m4.6 6.6 1.2 1.2 2-2.4"/><rect x="3.5" y="14" width="5" height="5" rx="1"/><path d="M11.5 6.5h9M11.5 16.5h9"/>'),
   multilevel: svg('<path d="M4 6h2M9 6h11M6.5 12h2M11.5 12h8.5M9 18h2M14 18h6"/>'),
+  formula: svg('<path d="M14 4.5c-2.5-.6-3.6.6-4 3l-1.8 11c-.4 2.4-1.6 3.4-3.7 2.9"/><path d="M6.5 10h7"/><path d="m14.5 12 5 6M19.5 12l-5 6"/>'),
+  toText: svg('<rect x="3.5" y="4" width="8" height="7" rx="1"/><path d="M3.5 7.5h8M7.5 4v7"/><path d="M14.5 6h6M14.5 9.5h6M3.5 15h17M3.5 18.5h11"/><path d="m16 13.5 2 1.5-2 1.5"/>'),
   tag: svg('<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z"/><circle cx="8" cy="8" r="1.6"/>'),
   variant: svg('<rect x="3.5" y="4" width="10" height="13" rx="1.5"/><path d="M6 8h5M6 11h5"/><path d="M16.5 7.5h2a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-2"/><path d="M6 14h3" stroke-dasharray="1.5 1.5"/>'),
   sortAZ: svg('<path d="M7 4v15M4 16l3 3 3-3"/><path d="m13.5 11 2.5-7 2.5 7M14.3 9h3.4M13.5 14h5l-5 6h5"/>'),

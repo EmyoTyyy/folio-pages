@@ -738,14 +738,30 @@ textarea {
 .fp-callout__title {
   cursor: text;
 }
+.fp-callout__title.is-renaming {
+  flex: 1;
+  min-width: 0;
+}
 .fp-callout__rename {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 14em;
   padding: 0 0.3em;
+  overflow: hidden;
   border: 1px solid var(--cb);
   border-radius: 3px;
   background: #fff;
   color: inherit;
   font: inherit;
+  line-height: 1.35;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Bloc repliable : le titre s'ouvre et se ferme d'un clic. */
+.fp-callout[data-fold] .fp-callout__title {
+  cursor: pointer;
 }
 .fp-callout__body > :last-child {
   margin-bottom: 0.25em;
@@ -1148,7 +1164,9 @@ textarea {
 }
 
 :is(.fp-prose, .fp-hf) td > :last-child,
-:is(.fp-prose, .fp-hf) th > :last-child {
+:is(.fp-prose, .fp-hf) th > :last-child,
+/* La poignée de colonne arrive après le dernier paragraphe : il garde sa marge nulle (sinon le tableau tremble). */
+:is(.fp-prose, .fp-hf) :is(td, th) > :nth-last-child(2):has(+ .column-resize-handle) {
   margin-bottom: 0;
 }
 
@@ -1197,10 +1215,16 @@ textarea {
 :is(.fp-prose, .fp-hf) .selectedCell::after {
   background: var(--fp-accent-wash);
 }
+/* La poignée pour élargir une colonne : par-dessus la cellule (dans le flux, elle la grandissait et le tableau tremblait). */
 :is(.fp-prose, .fp-hf) .column-resize-handle {
-  background-color: var(--fp-accent);
-  width: 3px;
+  position: absolute;
+  top: 0;
+  bottom: -1px;
   right: -2px;
+  z-index: 2;
+  width: 3px;
+  background-color: var(--fp-accent);
+  pointer-events: none;
 }
 .fp-prose.resize-cursor {
   cursor: col-resize;
@@ -2683,7 +2707,14 @@ kbd {
   min-height: 0;
   display: flex;
 }
-.fp-workspace > .fp-splitbox {
+.fp-docarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fp-docarea > .fp-splitbox {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -4233,6 +4264,10 @@ body {
   max-width: none;
   gap: 4px;
 }
+/* Plus fort que les largeurs maximales des groupes Police et Paragraphe (d'avant les rangées) : sinon leur dernier bouton passe la ligne de séparation. */
+.fp-rb-group[data-group] .fp-rb-group__body.has-stacks {
+  max-width: none;
+}
 .fp-rb-stack {
   display: flex;
   flex-direction: column;
@@ -4901,7 +4936,7 @@ table[data-row-height] th {
 .fp-rb-row {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 0;
 }
 .fp-rb-titled {
   gap: 3px;
@@ -7406,6 +7441,7 @@ input[type='range']:focus-visible::-moz-range-thumb {
 .fp-icons__bar .fp-input {
   flex: 1;
 }
+.fp-icons__colorbtn,
 .fp-icons__color > summary {
   display: inline-flex;
   align-items: center;
@@ -8981,7 +9017,8 @@ body.fp-shape-dragging * {
 [dir='rtl'] .fp-callout[data-fold='closed'] .fp-callout__fold::before {
   transform: rotate(135deg);
 }
-:is(h1, h2, h3, h4, h5, h6):hover > .fp-fold-toggle,
+/* Au survol du titre lui-même : pas d'une forme ou d'une image qui y est ancrée (elle n'est pas « repliable »). */
+:is(h1, h2, h3, h4, h5, h6):hover:not(:has(.fp-shape:hover, .fp-figure:hover)) > .fp-fold-toggle,
 .fp-fold-toggle.is-folded {
   opacity: 1;
 }
@@ -9146,4 +9183,200 @@ body.fp-shape-dragging * {
     background: none;
     color: transparent;
   }
+}
+
+/* --- 0.21 : formules de tableau, conversions --- */
+.fp-field.is-error {
+  color: #b3261e;
+}
+.fp-field[data-field='formula'] {
+  cursor: default;
+}
+.fp-formula {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fp-formula__eq {
+  font: 600 1rem var(--fp-font-mono, monospace);
+  color: var(--fp-text-dim);
+}
+.fp-formula .fp-input {
+  flex: 1;
+  font-family: var(--fp-font-mono, monospace);
+}
+.fp-form__inline {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.fp-input--char {
+  width: 3em;
+  text-align: center;
+}
+
+/* --- 0.21 : rechercher par mise en forme ; Révéler la mise en forme --- */
+.fp-find__fmt {
+  max-width: 14em;
+  overflow: hidden;
+  color: var(--fp-accent);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp-find__fmt:empty {
+  display: none;
+}
+.fp-find__sp {
+  display: inline-flex;
+  gap: 0.6em;
+  align-items: baseline;
+}
+.fp-find__sp code {
+  min-width: 2.2em;
+  font: 600 12px var(--fp-font-mono, monospace);
+}
+.fp-find__style {
+  margin: 0.2rem 0.6rem;
+}
+.fp-reveal {
+  width: 290px;
+}
+.fp-reveal__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0.75rem 0.5rem;
+}
+.fp-reveal__title {
+  margin: 0.8rem 0 0.3rem;
+  color: var(--fp-text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fp-reveal__list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+}
+.fp-reveal__list dt {
+  color: var(--fp-text-dim);
+}
+.fp-reveal__list dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+  align-items: baseline;
+  min-width: 0;
+  margin: 0;
+}
+.fp-reveal__value {
+  overflow-wrap: anywhere;
+}
+.fp-reveal__src {
+  margin-inline-start: auto;
+  color: var(--fp-text-dim);
+  font-size: 11px;
+}
+.fp-reveal__list dd[data-source='direct'] .fp-reveal__src {
+  color: var(--fp-accent);
+  font-weight: 600;
+}
+.fp-reveal__swatch {
+  align-self: center;
+  width: 0.8em;
+  height: 0.8em;
+  border: 1px solid var(--fp-border-strong);
+  border-radius: 2px;
+}
+/* Quadrillage (Affichage → Quadrillage) : sur la zone du texte de chaque page, à l'écran seulement. */
+.fp-sheet__grid {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--fp-accent) 22%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--fp-accent) 22%, transparent) 1px, transparent 1px);
+  background-size: var(--fp-grid, 18.9px) var(--fp-grid, 18.9px);
+}
+.fp-show-grid .fp-sheet__grid {
+  display: block;
+}
+@media print {
+  .fp-sheet__grid {
+    display: none !important;
+  }
+}
+/* Zones de texte liées : le texte part du haut et ne déborde pas (il continue dans la suivante). */
+.fp-shape__text--linked {
+  justify-content: flex-start;
+  overflow: hidden;
+}
+.fp-shape__flow {
+  flex: none;
+}
+.fp-shape__box.is-editing .fp-shape__text--linked {
+  overflow: visible;
+}
+body.fp-linking .fp-prose [data-shape-id] {
+  cursor: crosshair;
+}
+/* Cellule à place personnalisée (Disposition → Alignement personnalisé) : l'espace libre réparti avant le texte. */
+:is(.fp-prose, .fp-hf) :is(td, th).fp-cell-pos {
+  vertical-align: top !important;
+  text-align: left;
+  padding-top: calc(0.35em + var(--fp-cell-dy, 0px));
+  padding-left: calc(0.55em + var(--fp-cell-dx, 0px));
+}
+/* Alignement personnalisé : l'aperçu (une cellule, un bloc de texte). */
+.fp-cellpos {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 1rem;
+  align-items: center;
+}
+.fp-cellpos__preview {
+  position: relative;
+  height: 6.5rem;
+  border: 1.5px solid var(--fp-border-strong);
+  border-radius: 3px;
+  background: var(--fp-surface);
+}
+.fp-cellpos__text {
+  position: absolute;
+  display: grid;
+  gap: 4px;
+  width: 3.4rem;
+  padding: 4px;
+  transition: left 0.1s, top 0.1s, transform 0.1s;
+}
+.fp-cellpos__text > span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fp-accent);
+}
+.fp-cellpos__text > span:nth-child(2) {
+  width: 80%;
+}
+.fp-cellpos__text > span:nth-child(3) {
+  width: 55%;
+}
+.fp-input--num {
+  width: 4.5em;
+}
+/* Boutons à menu (côte à côte) : la flèche a ses coins gauches droits, comme le bouton ses coins droits, et la même hauteur que lui. */
+.fp-rb-split:not(:has(> .fp-rb-btn--large)) > .fp-rb-arrow {
+  align-self: stretch;
+  height: auto;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.fp-icons__colorbtn {
+  background: var(--fp-surface);
+  color: inherit;
+  font: inherit;
+}
+.fp-icons__colorbtn:hover {
+  border-color: var(--fp-border-strong);
 }

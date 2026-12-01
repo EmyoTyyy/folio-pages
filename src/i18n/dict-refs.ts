@@ -58,7 +58,6 @@ export const REFS_DICT = {
   'comment.showResolved': { fr: 'Montrer les commentaires résolus', en: 'Show resolved comments' },
   'comment.whoTitle': { fr: 'Votre nom', en: 'Your name' },
   'comment.who': { fr: 'Nom affiché avec vos commentaires', en: 'Name shown with your comments' },
-  'comment.whoHelp': { fr: 'Il est gardé dans ce navigateur seulement, jamais envoyé ailleurs. Vous pourrez le changer dans le menu Révision.', en: 'It is kept in this browser only and never sent anywhere. You can change it from the Review tab.' },
   'comment.changeName': { fr: 'Changer mon nom…', en: 'Change my name…' },
   'comment.cannot': { fr: 'Pas de commentaire dans un en-tête, un pied de page ou une note.', en: 'No comments in a header, footer or note.' },
   'comment.select': { fr: 'Sélectionnez le texte à commenter.', en: 'Select the text to comment on.' },

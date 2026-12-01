@@ -76,25 +76,25 @@ export const fontCss = (name: string) => cssFont(name)
 let fieldSeq = 0
 
 /** Champ de formulaire étiqueté. */
-function field(label: string, control: HTMLElement, hint?: string): HTMLElement {
+export function field(label: string, control: HTMLElement, hint?: string): HTMLElement {
   const id = control.id || `fp-f-${++fieldSeq}`
   control.id = id
   return h('div', { class: 'fp-form__row' }, h('label', { class: 'fp-label', for: id }, label), control, hint ? h('p', { class: 'fp-form__hint' }, hint) : null)
 }
 
-function input(type: string, value: string | number, attrs: Record<string, string> = {}): HTMLInputElement {
+export function input(type: string, value: string | number, attrs: Record<string, string> = {}): HTMLInputElement {
   const el = h('input', { type, class: 'fp-input', ...attrs }) as HTMLInputElement
   el.value = String(value)
   return el
 }
 
-function check(label: string, checked: boolean, attrs: Record<string, string> = {}): { el: HTMLElement; box: HTMLInputElement } {
+export function check(label: string, checked: boolean, attrs: Record<string, string> = {}): { el: HTMLElement; box: HTMLInputElement } {
   const box = h('input', { type: 'checkbox', ...attrs }) as HTMLInputElement
   box.checked = checked
   return { el: h('label', { class: 'fp-check' }, box, h('span', {}, label)), box }
 }
 
-function select(options: [string, string][], value: string, attrs: Record<string, string> = {}): HTMLSelectElement {
+export function select(options: [string, string][], value: string, attrs: Record<string, string> = {}): HTMLSelectElement {
   const el = h('select', { class: 'fp-input', ...attrs }) as HTMLSelectElement
   for (const [v, l] of options) {
     const o = h('option', { value: v }, l) as HTMLOptionElement
@@ -923,6 +923,9 @@ export function linkDialog(app: FolioApp): void {
   const current = (range?.mark.attrs.href as string | undefined) ?? (markValue(s, m.link, 'href') as string | null) ?? ''
   const href = input('text', current === 'mixed' ? '' : current, { 'data-field': 'href', placeholder: 'https://…', spellcheck: 'false' })
   const text = input('text', '', { 'data-field': 'link-text' })
+  // Info-bulle (au survol du lien), facultative.
+  const tipNow = (range?.mark.attrs.title as string | null) ?? (s.selection.empty ? null : ((markValue(s, m.link, 'title') as string | null) ?? null))
+  const tip = input('text', tipNow && tipNow !== 'mixed' ? tipNow : '', { 'data-field': 'link-tip', maxlength: '255' })
   const needText = s.selection.empty && !range
   const error = h('p', { class: 'fp-field-error', role: 'alert' })
   const actions = [
@@ -944,7 +947,7 @@ export function linkDialog(app: FolioApp): void {
           error.textContent = t('link.unsafe')
           return false
         }
-        app.run(setLink(v, needText ? text.value.trim() || undefined : undefined))
+        app.run(setLink(v, needText ? text.value.trim() || undefined : undefined, tip.value.replace(/\s+/g, ' ').trim().slice(0, 255) || null))
         return true
       },
     },
@@ -972,7 +975,7 @@ export function linkDialog(app: FolioApp): void {
     name: 'link',
     title: current ? t('link.edit') : t('link.insert'),
     focus: href,
-    body: [needText ? field(t('link.text'), text) : null, field(t('link.address'), href, t('link.hint')), placeRow, error].filter(Boolean) as HTMLElement[],
+    body: [needText ? field(t('link.text'), text) : null, field(t('link.address'), href, t('link.hint')), placeRow, field(t('link.tip'), tip, t('link.tipHint')), error].filter(Boolean) as HTMLElement[],
     actions,
   })
 }
@@ -1516,7 +1519,7 @@ export function authorNameDialog(): void {
   openDialog({
     name: 'author-name',
     title: t('comment.whoTitle'),
-    body: [field(t('comment.who'), nameInput), h('p', { class: 'fp-muted' }, t('comment.whoHelp'))],
+    body: [field(t('comment.who'), nameInput)],
     focus: nameInput,
     actions: [
       { label: t('action.cancel'), value: 'cancel' },

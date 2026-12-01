@@ -3,6 +3,7 @@
 // d'état (statistiques, zoom).
 
 import * as DS from './display'
+import * as RV from './reveal'
 import { installWindows } from './windows'
 import * as CHART from './chart'
 import type { FolioApp } from '../app'
@@ -465,10 +466,14 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
   const splitBox = h('div', { class: 'fp-splitbox' })
   // Volet Sélection (formes), à droite, ouvert depuis Format de la forme.
   const selPane = new SHP.SelectionPane(app)
+  // Quadrillage (réglage du navigateur) : montré et aimanté dès l'ouverture.
+  SHP.applyGrid()
   SHP.setSelectionPane(selPane)
   // Volet Documents (les dossiers et documents du fichier), tout à gauche.
   const docsPane = new DocsPane(app)
-  workspace.append(docsPane.el, nav.el, splitBox, comments.el, lookup.el, selPane.el)
+  // La zone du document : le texte, puis (dessous) les onglets des documents ; les volets vont, eux, jusqu'à la barre d'état.
+  const docArea = h('div', { class: 'fp-docarea' }, splitBox)
+  workspace.append(docsPane.el, nav.el, docArea, comments.el, lookup.el, selPane.el, RV.revealPane(app).el)
   splitBox.append(canvas)
   // Volet Vérifications : à gauche du texte, ou dessous.
   const review = new ReviewPane(app, (side, el) => (side === 'vertical' ? nav.el.after(el) : splitBox.append(el)))
@@ -487,7 +492,8 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
   root.prepend(titlebar, ribbon.el, banner, readBar, ruler.el)
   // Plusieurs documents dans le fichier : leurs onglets, au-dessus de la barre d'état.
   const docTabs = new DocTabs(app)
-  root.append(docTabs.el, statusbar)
+  docArea.append(docTabs.el)
+  root.append(statusbar)
   app.scrollHooks = { get: () => canvas.scrollTop, set: (y) => requestAnimationFrame(() => (canvas.scrollTop = y)) }
   app.onBeforeSwitch = () => {
     closePopovers()
@@ -775,7 +781,7 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
   app.editChart = (pos) => CHART.editChartAt(app, pos)
   app.editDiagram = (pos) => DIAG.editDiagramAt(app, pos)
   app.editPictures = (pos) => PLAY.editPicturesAt(app, pos)
-  app.editShapeText = (pos, host, first, view) => SHP.editShapeText(app, pos, host, first, view)
+  app.editShapeText = (pos, host, first, view, path) => SHP.editShapeText(app, pos, host, first, view, path)
   void SN.loadSnippets()
   installContextMenu(app)
   installTooltips()
@@ -818,6 +824,13 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
     if (mod && !e.altKey && !e.shiftKey && k === 'p') {
       e.preventDefault()
       printDialog(app)
+    } else if (mod && e.key === 'F1') {
+      // Avant F1 seul : Ctrl+F1 replie le ruban (il ouvrait l'aide).
+      e.preventDefault()
+      ribbon.setCollapsed(!settings().ribbonCollapsed)
+    } else if (e.shiftKey && !mod && e.key === 'F1') {
+      e.preventDefault()
+      RV.toggleReveal(app)
     } else if (e.key === 'F1' || (e.key === '?' && !mod && !editingText(document.activeElement))) {
       e.preventDefault()
       P.shortcutsDialog()
@@ -827,9 +840,6 @@ function attachChrome(app: FolioApp, root: HTMLElement, canvas: HTMLElement, zoo
     } else if (e.altKey && !mod && k === 'q') {
       e.preventDefault()
       search.focus()
-    } else if (mod && e.key === 'F1') {
-      e.preventDefault()
-      ribbon.setCollapsed(!settings().ribbonCollapsed)
     } else if (e.key === 'Escape' && !e.defaultPrevented && app.reading && !app.lockedReadOnly && !isDialogOpen()) {
       app.setReading(false)
     } else if (e.key === 'Escape' && painterActive()) {

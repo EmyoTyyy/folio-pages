@@ -33,6 +33,7 @@ import { publishLocked } from './api'
 import { loadPacks } from './ui/packs'
 import { announceUpdate, autoCheckUpdates } from './ui/updates'
 import { installCrashGuard } from './ui/crashguard'
+import { installFormulaClicks } from './ui/tabletools'
 
 function dismissSplash(): void {
   const s = document.getElementById('folio-splash')
@@ -54,6 +55,7 @@ function start(init: AppInit): FolioApp {
   chrome.attach(app)
   publishApi(app)
   installCrashGuard(app)
+  installFormulaClicks(app)
   // Une fenêtre fermée rend le focus à l'éditeur par sa vue (curseur remis aussitôt), sinon à l'élément.
   setFocusBack((el) => {
     const view = el === app.view.dom ? app.view : app.alt && el === app.alt.dom ? app.alt : null
@@ -73,6 +75,16 @@ function start(init: AppInit): FolioApp {
   })
   // Document fusionné ouvert pour être imprimé (Publipostage → Imprimer des documents).
   if (location.hash === '#print') setTimeout(() => window.print(), 1500)
+  // « fichier.html#ancre » (Copier le lien vers cet emplacement) : le fichier s'ouvre à cet endroit.
+  else if (/^#[^=]{1,120}$/.test(location.hash) && location.hash !== '#cheat-sheet') {
+    let anchor = ''
+    try {
+      anchor = decodeURIComponent(location.hash.slice(1))
+    } catch {
+      /* adresse abîmée : rien */
+    }
+    if (anchor) setTimeout(() => app.jumpToAnchor(anchor), 400)
+  }
   return app
 }
 

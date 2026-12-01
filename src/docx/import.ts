@@ -12,7 +12,7 @@ import { chartFromSpace } from './chart'
 import { dirToStore } from '../format/bidi'
 import { diagramFromAlt } from '../format/diagram'
 import { picturesFromAlt } from '../format/pictures'
-import { placeAnchored, shapeFromDrawing } from './shapes'
+import { linkImportedBoxes, placeAnchored, shapeFromDrawing } from './shapes'
 import { BUILTIN_STYLES, resolveStyle } from '../format/theme'
 import { calloutKindOfStyle, isDefaultCalloutTitle } from '../format/callout'
 import { INK_ALT } from '../format/ink'
@@ -190,6 +190,7 @@ interface Inline {
   style: ParaStyle
   ctx: Ctx
   link?: string
+  linkTip?: string
   inserted?: Raw
   deleted?: Raw
   /** Mise en forme changée (w:rPrChange) du run en cours : qui, quand, et celle d'avant. */
@@ -1191,6 +1192,13 @@ class Importer {
 
   /** Champ reconnu → élément Folio Pages ; sinon null (son résultat reste du texte). */
   private fieldOf(instr: string): { field?: Raw; link?: string; toc?: Raw; benign?: boolean } {
+    // « = SUM(ABOVE) \# "0,00" » : une formule de tableau.
+    const formula = /^\s*=(.*)$/s.exec(instr)
+    if (formula) {
+      const fmt = /\\#\s*"([^"]*)"/.exec(formula[1])?.[1] ?? /\\#\s*(\S+)/.exec(formula[1])?.[1] ?? ''
+      const expr = formula[1].replace(/\\[#*@]\s*("[^"]*"|\S+)/g, '').trim().slice(0, 200)
+      return expr ? { field: { type: 'field', name: 'formula', expr, ...(fmt ? { format: fmt.slice(0, 60) } : {}) } } : { benign: true }
+    }
     const m = /^\s*([A-Za-z]+)\b(.*)$/s.exec(instr)
     if (!m) return { benign: true }
     const name = m[1].toUpperCase()
@@ -1413,7 +1421,10 @@ class Importer {
   private push(item: Raw, s: Inline): void {
     const extra: Raw = {}
     const link = s.link ?? [...this.fields].reverse().find((f) => f.link)?.link
-    if (link && (item.type === undefined || item.type === 'field')) extra.link = link
+    if (link && (item.type === undefined || item.type === 'field')) {
+      extra.link = link
+      if (s.link && s.linkTip) extra.linkTip = s.linkTip
+    }
     if (s.deleted) extra.deleted = s.deleted
     else if (s.inserted) extra.inserted = s.inserted
     else if (s.formatChange && (item.type === undefined || item.type === 'field')) extra.formatChange = s.formatChange
@@ -1575,9 +1586,15 @@ class Importer {
           const rel = n.attrs['r:id'] ? this.rels(this.part).get(n.attrs['r:id']) : undefined
           const href = rel?.external && SAFE_LINK.test(rel.target) ? rel.target.slice(0, 2048) : undefined
           const prev = s.link
-          if (href) s.link = href
+          const prevTip = s.linkTip
+          if (href) {
+            s.link = href
+            // Info-bulle du lien (w:tooltip).
+            s.linkTip = (n.attrs['w:tooltip'] ?? '').replace(/\s+/g, ' ').trim().slice(0, 255) || undefined
+          }
           this.inline(n.children, s)
           s.link = prev
+          s.linkTip = prevTip
           break
         }
         case 'w:ins':
@@ -2537,6 +2554,7 @@ class Importer {
         this.lose('merge-source')
       }
     }
+    linkImportedBoxes(doc)
     return { doc, losses: [...this.losses].map(([code, count]) => ({ code, count })) }
   }
 }

@@ -154,7 +154,9 @@ test('demander à une IA : fenêtre voisine, demande copiée, réponse JSON appl
   // Une sélection seulement : la réponse en Markdown la remplace.
   await selectText(page, 'Second paragraphe.')
   await rb(page, 'ask-chatgpt')
-  await expect(dlg.locator('[data-field="ai-scope"]')).toHaveValue('selection')
+  // Tout le document par défaut ; la sélection se choisit.
+  await expect(dlg.locator('[data-field="ai-scope"]')).toHaveValue('doc')
+  await dlg.locator('[data-field="ai-scope"]').selectOption('selection')
   await dlg.locator('[data-field="ai-request"]').fill('Mets en gras.')
   await dlg.locator('[data-action="ok"]').click()
   const second = await page.evaluate(() => (window as any).__opened[1].url as string)

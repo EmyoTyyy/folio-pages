@@ -155,8 +155,8 @@ const pt = (min: number, max: number, doc?: string) => num({ min, max, step: 0.5
 
 /** Mises en forme de caractères seules (ce qu'une modification de mise en forme suivie garde « avant »). */
 const formatFields = (): Record<string, Desc> => {
-  const { link, comments, comment, inserted, deleted, ...rest } = baseMarkFields()
-  void link, comments, comment, inserted, deleted
+  const { link, linkTip, comments, comment, inserted, deleted, ...rest } = baseMarkFields()
+  void link, linkTip, comments, comment, inserted, deleted
   return rest
 }
 
@@ -185,6 +185,7 @@ const baseMarkFields = (): Record<string, Desc> => ({
     refusal: 'unsafe-link',
     doc: 'Link target: https://…, mailto:…, tel:… or #anchor.',
   }),
+  linkTip: str({ max: 255, doc: 'ScreenTip of the link: a hint shown when the pointer rests on it (with "link" only).' }),
   color: color('Text colour: "#rrggbb" or a theme colour (text, accent1 … accent6).'),
   highlight: str({
     max: 30,
@@ -308,10 +309,11 @@ const inline = tagged({
     field: obj(
       {
         name: fieldNames,
-        format: str({ max: 60, def: '', doc: 'Date or time pattern, for example "DD/MM/YYYY" or "HH:mm". Empty: the usual format.' }),
+        format: str({ max: 60, def: '', doc: 'Date or time pattern, for example "DD/MM/YYYY" or "HH:mm"; for a formula, a number format such as "0.00" or "# ##0 €". Empty: the usual format.' }),
+        expr: str({ max: 200, doc: 'With name "formula" (in a table cell): SUM(ABOVE), AVERAGE(LEFT), B2*C2, ROUND(A1;2)… Ranges ABOVE, BELOW, LEFT, RIGHT, A1, A1:B3; functions SUM, AVERAGE, COUNT, MIN, MAX, PRODUCT, ROUND, ABS, INT, MOD, IF.' }),
         ...markFields(),
       },
-      { required: ['name'], doc: 'A value computed when the document is shown, such as the page number. In md, write {{page}}.' },
+      { required: ['name'], doc: 'A value computed when the document is shown, such as the page number, or a table formula. In md, write {{page}} or {{=SUM(ABOVE)}}.' },
     ),
     note: obj(
       {
@@ -405,6 +407,7 @@ const inline = tagged({
           aliases: { inlinewithtext: 'inline', infront: 'front', infrontoftext: 'front', over: 'front', behindtext: 'behind', under: 'behind', topandbottom: 'topBottom', topbottom: 'topBottom', tight: 'square', through: 'square', around: 'square' },
         }),
         z: int({ min: -100000, max: 100000, doc: 'Stacking order: higher is on top.' }),
+        next: str({ max: 64, pattern: SHAPE_ID, doc: 'Linked text boxes: the id of the shape where the text that does not fit continues. The whole text stays in the first box; the next ones have none of their own.' }),
         fixed: bool({ def: false, doc: 'Fixed position on the page: "y" is counted from the top edge of the page instead of the paragraph, so the shape stays put when the text above it changes (it stays on the page of its paragraph).' }),
         fill: str({ max: 30, test: isPaint, doc: 'Fill colour: "#rrggbb", a theme colour (text, accent1 … accent6) or "none".' }),
         line: str({ max: 30, test: isPaint, doc: 'Outline colour, or "none".' }),
@@ -539,6 +542,7 @@ const cell = obj({
   bg: color('Background colour of the cell.'),
   valign: enumOf(['top', 'middle', 'bottom'], { aliases: { center: 'middle', centre: 'middle' } }),
   textDir: enumOf(['tbrl', 'btlr'], { doc: 'Vertical text: tbrl (top to bottom) or btlr (bottom to top).', aliases: { vertical: 'tbrl', down: 'tbrl', up: 'btlr', 'top-to-bottom': 'tbrl', 'bottom-to-top': 'btlr' } }),
+  position: arr(num({ min: 0, max: 100, step: 1 }), { max: 2, doc: 'Custom alignment: where the text sits in the cell, in percent [horizontal, vertical]; [0, 0] is the top left, [50, 50] the centre. Prefer valign and the paragraph "align" for the nine usual places.' }),
 })
 
 /** Alias tolérés pour le type de bloc (une IA écrit volontiers « h2 » ou « ul »). */

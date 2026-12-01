@@ -73,6 +73,10 @@ import { RIBBON_ICONS as I } from './icons'
 import { colorPalette, highlightPalette } from './palette'
 import * as P from './panels'
 import * as DS from './display'
+import * as TT from './tabletools'
+import { cellAlignAt, setCellAlign } from '../editor/cellpos'
+import { AI_SITES } from '../online/ai'
+import * as RV from './reveal'
 import * as PL from './piclayout'
 import * as SH from './shapes'
 import { selectedShapes, setFixed } from '../editor/shapes'
@@ -947,6 +951,7 @@ function stylesGroup(app: FolioApp): Group {
         popItem(t('style.modify'), () => P.styleDialog(app, styleIdAt(app.state))),
         popItem(t('style.update'), () => P.updateStyleFromSelection(app)),
         popItem(t('style.manage'), () => P.stylesManager(app)),
+        popItem(t('reveal.title'), () => RV.toggleReveal(app, true), { 'data-style-action': 'reveal' }),
       ),
   })
   more.el.classList.add('fp-rb-gallery__more')
@@ -1017,7 +1022,11 @@ function editingGroup(app: FolioApp): Group {
 
 function insertGroups(app: FolioApp): Group[] {
   const pv = () => P.getPageView()
-  const tableMenu = () => P.tableGridPicker((r, c) => app.run(insertTable(r, c)), () => P.insertTableDialog(app))
+  const tableMenu = () => {
+    const el = P.tableGridPicker((r, c) => app.run(insertTable(r, c)), () => P.insertTableDialog(app))
+    el.append(popItem(t('convert.toTable'), () => TT.textToTableDialog(app), { 'data-table-action': 'from-text' }))
+    return el
+  }
   const fieldMenu = () =>
     h(
       'div',
@@ -1026,7 +1035,7 @@ function insertGroups(app: FolioApp): Group[] {
       ...SN.snippetMenuItems(app),
       sep(),
       heading(t('rb.fieldHeading')),
-      ...FIELD_NAMES.map((f) =>
+      ...FIELD_NAMES.filter((f) => f !== 'formula').map((f) =>
         popItem(h('span', {}, h('span', { class: 'fp-pop__main' }, t(`field.${f}` as Key)), h('span', { class: 'fp-pop__hint' }, `{{${f}}}`)), () => app.run(insertField(f as FieldName)), { 'data-field': f }),
       ),
     )
@@ -1890,7 +1899,7 @@ function viewGroups(app: FolioApp): Group[] {
               app.notifyUi()
             },
           }),
-          check({ id: 'view-gridlines', label: t('rb.gridlines'), get: () => false, set: () => undefined, soon: true }),
+          check({ id: 'view-gridlines', label: t('rb.gridlines'), get: () => settings().gridlines, set: (v) => SH.setGridlines(app, v) }),
           check({ id: 'view-nav', label: t('nav.title'), get: () => !!P.getNavPane()?.visible, set: () => P.getNavPane()?.toggle() }),
         ),
         col(
@@ -1977,6 +1986,18 @@ function aiGroups(app: FolioApp): Group[] {
       controls: [
         button({ id: 'ask-claude', label: t('aiw.askClaude'), icon: I.aiChat, large: true, enabled: () => !isOffline(), run: () => O.askAiDialog(app, 'claude') }),
         button({ id: 'ask-chatgpt', label: t('aiw.askChatGPT'), icon: I.aiChat, large: true, enabled: () => !isOffline(), run: () => O.askAiDialog(app, 'chatgpt') }),
+        col(
+          // Une demande toute prête (améliorer, corriger, traduire, continuer…), puis la fenêtre habituelle.
+          dropdown({ id: 'ai-quick', label: t('aiw.quick'), icon: I.spark, text: () => t('aiw.quick'), enabled: () => !isOffline(), menu: () => O.aiQuickMenu(app) }),
+          dropdown({
+            id: 'ai-other',
+            label: t('aiw.other'),
+            icon: I.aiChat,
+            text: () => t('aiw.other'),
+            enabled: () => !isOffline(),
+            menu: () => h('div', { class: 'fp-pop__list' }, ...(['mistral', 'gemini'] as const).map((s) => popItem(AI_SITES[s].name, () => O.askAiDialog(app, s), { 'data-ai-site': s }))),
+          }),
+        ),
         button({ id: 'ai-paste', label: t('aiw.paste'), icon: I.aiPaste, large: true, run: () => O.pasteAiAnswerDialog(app) }),
       ],
     },
@@ -2360,9 +2381,25 @@ function tableGroups(app: FolioApp): Group[] {
       id: 'table-align',
       label: t('ribbon.tableAlign'),
       controls: [
-        tb('valign-top', t('table.vtop'), I.vtop, setCellAttr('valign', null)),
-        tb('valign-middle', t('table.vmiddle'), I.vmiddle, setCellAttr('valign', 'middle')),
-        tb('valign-bottom', t('table.vbottom'), I.vbottom, setCellAttr('valign', 'bottom')),
+        // Les neuf places du texte dans la cellule (haut, milieu, bas × gauche, centre, droite).
+        rows(
+          ...(['top', 'middle', 'bottom'] as const).map((v) =>
+            (['left', 'center', 'right'] as const).map((hz) =>
+              button({
+                id: `cell-align-${v}-${hz}`,
+                label: t('cellAlign.place', { v: t(`cellAlign.v.${v}` as Key), h: t(`cellAlign.h.${hz}` as Key) }),
+                icon: TT.alignIcon(hz, v),
+                enabled: inTable,
+                active: () => {
+                  const a = cellAlignAt(app.state)
+                  return !!a && !a.position && a.h === hz && a.v === v
+                },
+                run: () => app.run(setCellAlign(hz, v)),
+              }),
+            ),
+          ),
+        ),
+        button({ id: 'cell-align-custom', label: t('cellAlign.custom'), icon: I.alignObj, large: true, enabled: inTable, active: () => !!cellAlignAt(app.state)?.position, run: () => TT.cellPositionDialog(app) }),
         dropdown({ id: 'cell-text-direction', label: t('rb.textDirection'), icon: I.textDirection, enabled: inTable, menu: () => textDirectionMenu(app) }),
         dropdown({
           id: 'table-position',
@@ -2384,6 +2421,8 @@ function tableGroups(app: FolioApp): Group[] {
       label: t('ribbon.tableData'),
       controls: [
         button({ id: 'table-chart', label: t('chart.fromTable'), icon: I.chart, large: true, enabled: inTable, run: () => CH.insertChartUi(app) }),
+        button({ id: 'table-formula', label: t('formula.button'), icon: I.formula, large: true, enabled: inTable, run: () => TT.formulaDialog(app) }),
+        button({ id: 'table-to-text', label: t('convert.toTextShort'), icon: I.toText, large: true, enabled: inTable, run: () => TT.tableToTextDialog(app) }),
         dropdown({
           id: 'table-sort',
           label: t('table.sort'),

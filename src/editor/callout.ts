@@ -17,7 +17,7 @@ export interface CalloutHooks {
   /** Menu du type (changer de type, retirer l'encadré), ouvert depuis l'icône. */
   menu: (pos: number, anchor: HTMLElement) => void
   /** Libellé de l'icône et du titre (infobulles), des blocs repliables et à révéler. */
-  labels: () => { icon: string; title: string; fold?: string; unfold?: string; reveal?: string; hide?: string; mask?: string }
+  labels: () => { icon: string; title: string; titleFold?: string; fold?: string; unfold?: string; reveal?: string; hide?: string; mask?: string }
 }
 
 /** Titre affiché : le sien, ou celui du type dans la langue du document (de l'interface à défaut). */
@@ -34,7 +34,7 @@ export class CalloutView implements NodeView {
   private eye: HTMLButtonElement
   private mask: HTMLElement
   private tags: HTMLElement
-  private editing: HTMLInputElement | null = null
+  private editing: HTMLTextAreaElement | null = null
 
   constructor(
     private node: PMNode,
@@ -82,17 +82,22 @@ export class CalloutView implements NodeView {
       if (pos !== undefined && this.view.editable) this.hooks?.menu(pos, this.icon)
     })
     this.title.addEventListener('mousedown', (e) => {
-      // En lecture, le titre d'un bloc repliable l'ouvre ou le ferme.
-      if (!this.view.editable) {
-        if (this.node.attrs.fold) {
-          e.preventDefault()
-          this.act(toggleFold)
-        }
+      if (this.editing) return
+      // Bloc repliable : un clic sur le titre l'ouvre ou le ferme ; un double-clic le renomme (en lecture : jamais).
+      if (this.node.attrs.fold) {
+        e.preventDefault()
+        if (e.detail >= 2 && this.view.editable) {
+          this.act(toggleFold) // le premier clic l'avait ouvert ou fermé : on revient où l'on était
+          this.startRename()
+        } else if (e.detail <= 1) this.act(toggleFold)
         return
       }
+      if (!this.view.editable) return
       e.preventDefault()
       this.startRename()
     })
+    // Menu de l'icône → Renommer.
+    this.title.addEventListener('fp-rename', () => this.view.editable && this.startRename())
     this.render()
   }
 
@@ -129,20 +134,32 @@ export class CalloutView implements NodeView {
     this.icon.setAttribute('aria-label', labels?.icon ?? '')
     if (!this.editing) {
       this.title.textContent = shownTitle(this.node, this.view.state.doc.attrs.lang as string)
-      this.title.title = labels?.title ?? ''
+      this.title.title = (this.node.attrs.fold ? labels?.titleFold : labels?.title) ?? ''
     }
   }
 
   /** Renommer sur place : Entrée ou clic ailleurs valide, Échap annule ; vide : le titre par défaut. */
   startRename(): void {
     if (this.editing) return
-    const input = document.createElement('input')
+    // Un champ sur plusieurs lignes, de toute la largeur du titre : un long titre se lit en entier.
+    const input = document.createElement('textarea')
     input.className = 'fp-callout__rename'
     input.maxLength = 200
+    input.rows = 1
     input.value = shownTitle(this.node, this.view.state.doc.attrs.lang as string)
     input.setAttribute('aria-label', this.hooks?.labels().title ?? '')
     this.editing = input
+    this.title.classList.add('is-renaming')
     this.title.replaceChildren(input)
+    const fit = () => {
+      input.style.height = 'auto'
+      // Hauteur du texte, bordures comprises (le champ se mesure bordures comprises).
+      input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
+    }
+    fit()
+    // Firefox ne connaît la largeur du champ qu'après sa mise en page.
+    requestAnimationFrame(fit)
+    input.addEventListener('input', fit)
     input.focus()
     input.select()
     let done = false
@@ -150,6 +167,7 @@ export class CalloutView implements NodeView {
       if (done) return
       done = true
       this.editing = null
+      this.title.classList.remove('is-renaming')
       const pos = this.getPos()
       const value = input.value.replace(/\s+/g, ' ').trim().slice(0, 200)
       const title = value === calloutLabel(this.node.attrs.kind, 'fr') || value === calloutLabel(this.node.attrs.kind, 'en') ? '' : value

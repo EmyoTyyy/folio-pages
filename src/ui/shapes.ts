@@ -11,7 +11,10 @@ import {
   figureToPicture,
   shapeIdFor,
   groupShapes,
+  childAt,
   holdsText,
+  linkBoxes,
+  withChild,
   insertShapeAt,
   pictureToFigure,
   placeFor,
@@ -46,10 +49,10 @@ import { ICONS, RIBBON_ICONS as I } from './icons'
 import { colorPalette } from './palette'
 import { closePopovers, popItem } from './popover'
 import { button, col, dropdown, split, type Ctl, type Group } from './ribbon'
-import { editorPaint } from '../editor/shapes'
+import { editorPaint, setGridSnap } from '../editor/shapes'
 import { prepareFile } from '../editor/images'
 import { figureAt } from '../editor/tables'
-import { settings } from '../settings'
+import { settings, updateSettings } from '../settings'
 import { getPageView, pickFile } from './panels'
 import * as PFX from './picturefx'
 
@@ -61,7 +64,7 @@ export const vw = (app: FolioApp): EditorView => getPageView()?.editing?.view ??
 // --- écrire dans une forme ----------------------------------------------------------------
 
 /** Un petit éditeur dans la zone du texte de la forme ; à la fermeture, une seule étape annulable. */
-export function editShapeText(app: FolioApp, pos: number, host: HTMLElement, first?: string, view: EditorView = app.view): void {
+export function editShapeText(app: FolioApp, pos: number, host: HTMLElement, first?: string, view: EditorView = app.view, path: number[] = []): void {
   const node = view.state.doc.nodeAt(pos)
   if (!node || node.type.name !== 'shape') return
   const id = (node.attrs.data as ShapeInline).id
@@ -72,14 +75,21 @@ export function editShapeText(app: FolioApp, pos: number, host: HTMLElement, fir
     'note',
     'default',
     {
-      read: () => find()?.data.blocks ?? [],
+      // Une forme d'un groupe : son texte, au bout du chemin.
+      read: () => {
+        const r = find()
+        return (r ? childAt(r.data, path)?.blocks : undefined) ?? []
+      },
       write: (blocks) => {
         const r = find()
         if (!r) return
-        const next: ShapeInline = { ...r.data }
         const empty = !blocks.length || (blocks.length === 1 && blocks[0].type === 'paragraph' && !blocks[0].content.length)
-        if (empty) delete next.blocks
-        else next.blocks = blocks
+        const next = withChild(r.data, path, (c) => {
+          const out: ShapeInline = { ...c }
+          if (empty) delete out.blocks
+          else out.blocks = blocks
+          return out
+        })
         view.dispatch(view.state.tr.setNodeMarkup(r.pos, null, { data: next }))
       },
       label: '',
@@ -99,7 +109,8 @@ export function editShapeText(app: FolioApp, pos: number, host: HTMLElement, fir
   )
   // Un clic hors de la forme referme l'éditeur (comme un en-tête).
   onDown = (e: PointerEvent) => {
-    const target = e.target as Element
+    const target = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement
+    if (!target) return
     if (host.contains(target) || target.closest('.fp-ribbon, .fp-popover, .fp-dialog, [data-context-menu], .fp-ctx')) return
     ed.close()
   }
@@ -186,7 +197,8 @@ export function startDrawing(app: FolioApp, entry: Entry): void {
     drawing = null
   }
   const down = (e: PointerEvent) => {
-    const target = e.target as Element
+    const target = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement
+    if (!target) return
     if (!target.closest('.fp-canvas, .fp-page')) {
       if (!target.closest('.fp-ribbon, .fp-popover')) finish()
       return
@@ -505,6 +517,8 @@ export function alignMenu(app: FolioApp): HTMLElement {
     rel('page', 'shape.align.toPage'),
     rel('margin', 'shape.align.toMargin'),
     rel('selection', 'shape.align.toSelection'),
+    h('div', { class: 'fp-pop__sep', role: 'separator' }),
+    ...gridItems(app),
   )
 }
 
@@ -726,6 +740,10 @@ export function shapeGroups(app: FolioApp): Group[] {
           dropdown({ id: 'shape-valign', label: t('shape.valign'), icon: I.alignObj, text: () => t('shape.valign'), enabled: () => on() && sel(app).some((r) => holdsText(r.data)), menu: () => valignMenu(app) }),
           button({ id: 'shape-edit-text', label: t('shape.editText'), icon: I.textBox, text: true, enabled: () => on() && sel(app).length === 1 && holdsText(sel(app)[0].data), run: () => shapeView(sel(app)[0]?.data.id ?? '')?.startEditing() }),
         ),
+        col(
+          button({ id: 'shape-link', label: t('boxes.link'), icon: I.link, text: true, enabled: () => on() && sel(app).length === 1 && holdsText(sel(app)[0].data) && !sel(app)[0].data.next, run: () => startLinking(app) }),
+          button({ id: 'shape-unlink', label: t('boxes.unlink'), icon: I.unlink, text: true, enabled: () => on() && sel(app).length === 1 && !!sel(app)[0].data.next, run: () => void linkBoxes(vw(app), sel(app)[0].data.id, null) }),
+        ),
       ],
     },
     {
@@ -945,4 +963,60 @@ export function setSelectionPane(p: SelectionPane): void {
 export function toggleSelectionPane(app: FolioApp, show?: boolean): void {
   pane?.toggle(show)
   app.notifyUi()
+}
+
+// --- zones de texte liées ---------------------------------------------------------
+
+/** Créer un lien : le prochain clic sur une zone de texte désigne celle où le texte continue (Échap : annuler). */
+export function startLinking(app: FolioApp): void {
+  const from = sel(app)[0]
+  if (!from || !holdsText(from.data)) return
+  const view = vw(app)
+  toast(t('boxes.pick'), { kind: 'info', timeout: 8000 })
+  document.body.classList.add('fp-linking')
+  const stop = () => {
+    document.body.classList.remove('fp-linking')
+    document.removeEventListener('pointerdown', onDown, true)
+    document.removeEventListener('keydown', onKey, true)
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    stop()
+  }
+  const onDown = (e: PointerEvent) => {
+    const el = (e.target as Element).closest?.('[data-shape-id]') as HTMLElement | null
+    stop()
+    if (!el || !view.dom.contains(el)) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!linkBoxes(view, from.data.id, el.dataset.shapeId ?? '')) toast(t('boxes.cannot'), { kind: 'info' })
+  }
+  document.addEventListener('pointerdown', onDown, true)
+  document.addEventListener('keydown', onKey, true)
+}
+
+// --- quadrillage ------------------------------------------------------------------
+
+/** Quadrillage montré (et aimantation des formes), au pas choisi. */
+export function applyGrid(): void {
+  const s = settings()
+  document.documentElement.classList.toggle('fp-show-grid', s.gridlines)
+  document.documentElement.style.setProperty('--fp-grid', `${((s.gridStep * 96) / 25.4).toFixed(3)}px`)
+  setGridSnap(s.gridlines ? (s.gridStep * 72) / 25.4 : null)
+}
+
+export function setGridlines(app: FolioApp, on: boolean, step?: number): void {
+  updateSettings({ gridlines: on, ...(step ? { gridStep: step } : {}) })
+  applyGrid()
+  app.notifyUi()
+}
+
+/** Les éléments de menu du quadrillage (Format de la forme → Aligner, Affichage). */
+export function gridItems(app: FolioApp): HTMLElement[] {
+  const s = settings()
+  return [
+    popItem(t('grid.show'), () => setGridlines(app, !settings().gridlines), { 'data-grid': 'toggle', role: 'menuitemcheckbox', 'aria-checked': String(s.gridlines) }),
+    ...[2.5, 5, 10].map((mm) => popItem(t('grid.step', { size: String(mm).replace('.', t('number.decimal')) }), () => setGridlines(app, true, mm), { 'data-grid-step': String(mm), role: 'menuitemradio', 'aria-checked': String(s.gridlines && s.gridStep === mm) })),
+  ]
 }

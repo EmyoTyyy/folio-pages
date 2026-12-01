@@ -12,6 +12,7 @@ import { ONLINE_DICT } from './dict-online'
 import { TOOLS_DICT } from './dict-tools'
 import { WORD2_DICT } from './dict-word2'
 import { WRITE_DICT } from './dict-write'
+import { V21_DICT } from './dict-v21'
 import { SHAPES_DICT } from './dict-shapes'
 
 // Dictionnaire de l'interface : une entrée par phrase, une colonne par langue.
@@ -102,8 +103,8 @@ const BASE_DICT = {
   },
   'replace.title': { fr: 'Remplacer depuis le JSON', en: 'Replace from JSON' },
   'replace.help': {
-    fr: 'Collez le JSON d’un document Folio Pages, sous sa forme complète ou compacte, par exemple la réponse d’une IA. Tout le contenu est remplacé ; Ctrl+Z annule le remplacement.',
-    en: 'Paste the JSON of a Folio Pages document, full or compact — for example an AI’s answer. All the content is replaced; Ctrl+Z undoes it.',
+    fr: 'Collez le JSON d’un document Folio Pages, sous sa forme complète ou compacte, par exemple la réponse d’une IA. Tout le contenu est remplacé.',
+    en: 'Paste the JSON of a Folio Pages document, full or compact — for example an AI’s answer. All the content is replaced.',
   },
   'replace.label': { fr: 'JSON du document', en: 'Document JSON' },
   'replace.submit': { fr: 'Remplacer le document', en: 'Replace the document' },
@@ -299,6 +300,6 @@ const BASE_DICT = {
 } as const satisfies Record<string, Row>
 
 /** Le dictionnaire complet : l'interface de base, l'édition (dict-edit.ts), la mise en page (dict-layout.ts). */
-export const DICT = { ...BASE_DICT, ...EDIT_DICT, ...LAYOUT_DICT, ...REFS_DICT, ...DOCX_DICT, ...MATH_DICT, ...UI_DICT, ...P7_DICT, ...MERGE_DICT, ...WORD_DICT, ...CITE_DICT, ...ONLINE_DICT, ...TOOLS_DICT, ...WORD2_DICT, ...WRITE_DICT, ...SHAPES_DICT }
+export const DICT = { ...BASE_DICT, ...EDIT_DICT, ...LAYOUT_DICT, ...REFS_DICT, ...DOCX_DICT, ...MATH_DICT, ...UI_DICT, ...P7_DICT, ...MERGE_DICT, ...WORD_DICT, ...CITE_DICT, ...ONLINE_DICT, ...TOOLS_DICT, ...WORD2_DICT, ...WRITE_DICT, ...SHAPES_DICT, ...V21_DICT }
 
 export type Key = keyof typeof DICT

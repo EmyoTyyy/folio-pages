@@ -1,7 +1,7 @@
 // Tableaux et images : trouver l'objet courant, changer ses attributs, trier.
 
-import type { Node as PMNode } from 'prosemirror-model'
-import { NodeSelection, type Command, type EditorState } from 'prosemirror-state'
+import { Fragment, type Node as PMNode, type NodeRange } from 'prosemirror-model'
+import { NodeSelection, TextSelection, type Command, type EditorState } from 'prosemirror-state'
 import { TableMap } from 'prosemirror-tables'
 import { schema } from './schema'
 
@@ -122,4 +122,171 @@ export const toggleFirstRowHeader: Command = (state, dispatch) => {
     dispatch(tr)
   }
   return true
+}
+
+// --- formules ---------------------------------------------------------------------
+
+/** Le champ formule sélectionné (clic dessus), ou null. */
+export function formulaAt(state: EditorState): { node: PMNode; pos: number } | null {
+  const sel = state.selection
+  if (sel instanceof NodeSelection && sel.node.type === n.field && sel.node.attrs.name === 'formula') return { node: sel.node, pos: sel.from }
+  return null
+}
+
+/** Une formule à la place de la sélection (ou la formule sélectionnée, modifiée). */
+export function insertFormula(expr: string, format: string): Command {
+  return (state, dispatch) => {
+    const here = formulaAt(state)
+    if (here) {
+      if (dispatch) dispatch(state.tr.setNodeMarkup(here.pos, null, { ...here.node.attrs, expr, format }))
+      return true
+    }
+    const { $from } = state.selection
+    if (!$from.parent.inlineContent || $from.parent.type === n.code_block) return false
+    if (dispatch) {
+      const marks = state.storedMarks ?? $from.marks()
+      dispatch(state.tr.replaceSelectionWith(n.field.create({ name: 'formula', format, expr }, null, marks), false).scrollIntoView())
+    }
+    return true
+  }
+}
+
+/** La formule la plus probable pour la cellule du curseur : la somme des nombres au-dessus, sinon à gauche. */
+export function suggestFormula(state: EditorState): string {
+  const t = tableAt(state)
+  if (!t) return 'SUM(ABOVE)'
+  const { $from } = state.selection
+  let cellPos = -1
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d)
+    if (node.type === n.table_cell || node.type === n.table_header) {
+      cellPos = $from.before(d) - t.pos - 1
+      break
+    }
+  }
+  if (cellPos < 0) return 'SUM(ABOVE)'
+  const map = TableMap.get(t.node)
+  const rect = map.findCell(cellPos)
+  const numeric = (off: number) => /\d/.test(t.node.nodeAt(off)?.textContent ?? '')
+  for (let r = 0; r < rect.top; r++) if (numeric(map.map[r * map.width + rect.left])) return 'SUM(ABOVE)'
+  for (let c = 0; c < rect.left; c++) if (numeric(map.map[rect.top * map.width + c])) return 'SUM(LEFT)'
+  return 'SUM(ABOVE)'
+}
+
+// --- convertir texte ↔ tableau ------------------------------------------------------------
+
+export type CellSeparator = 'tab' | 'semicolon' | 'comma' | 'paragraph' | string
+
+const sepChar = (s: CellSeparator): string | null => (s === 'tab' ? '\t' : s === 'semicolon' ? ';' : s === 'comma' ? ',' : s === 'paragraph' ? null : s.slice(0, 1) || '\t')
+
+/** Le contenu en ligne d'un paragraphe coupé à chaque séparateur (mise en forme gardée). */
+function splitInline(block: PMNode, sep: string): Fragment[] {
+  const parts: PMNode[][] = [[]]
+  block.forEach((child) => {
+    if (!child.isText || !child.text!.includes(sep)) {
+      parts[parts.length - 1].push(child)
+      return
+    }
+    child.text!.split(sep).forEach((piece, i) => {
+      if (i > 0) parts.push([])
+      if (piece) parts[parts.length - 1].push(schema.text(piece, child.marks))
+    })
+  })
+  return parts.map((p) => Fragment.from(p))
+}
+
+/** Les blocs de texte de la sélection : paragraphes (et titres), éléments de liste (leur paragraphe). */
+function selectedTextblocks(state: EditorState): { range: NodeRange; blocks: PMNode[] } | null {
+  const { $from, $to } = state.selection
+  const hosts = [n.doc, n.blockquote, n.columns, n.callout]
+  const range = $from.blockRange($to, (node) => hosts.includes(node.type))
+  if (!range) return null
+  const blocks: PMNode[] = []
+  for (let i = range.startIndex; i < range.endIndex; i++) {
+    const b = range.parent.child(i)
+    if (b.isTextblock && b.type !== n.code_block) blocks.push(b)
+    else if (b.type === n.bullet_list || b.type === n.ordered_list || b.type === n.check_list) b.descendants((x) => (x.type === n.paragraph ? (blocks.push(x), false) : true))
+    else return null
+  }
+  return blocks.length ? { range, blocks } : null
+}
+
+/**
+ * Convertir le texte en tableau : chaque paragraphe (ou élément de liste) devient
+ * une ligne, coupée en cellules à chaque séparateur ; « paragraphe » : chaque
+ * paragraphe est une cellule, `columns` par ligne. La première ligne peut être l'en-tête.
+ */
+export function textToTable(sep: CellSeparator, opts: { columns?: number; header?: boolean } = {}): Command {
+  return (state, dispatch) => {
+    const sel = selectedTextblocks(state)
+    if (!sel) return false
+    const ch = sepChar(sep)
+    let rows: Fragment[][]
+    if (ch === null) {
+      const cols = Math.max(1, Math.min(30, opts.columns ?? 1))
+      rows = []
+      sel.blocks.forEach((b, i) => {
+        if (i % cols === 0) rows.push([])
+        rows[rows.length - 1].push(b.content)
+      })
+    } else rows = sel.blocks.map((b) => splitInline(b, ch))
+    const width = Math.min(30, Math.max(opts.columns ?? 0, ...rows.map((r) => r.length)))
+    if (rows.length > 500) return false
+    const header = opts.header ?? false
+    const table = n.table.create(
+      null,
+      rows.map((r, i) =>
+        n.table_row.create(
+          null,
+          Array.from({ length: width }, (_, c) => (header && i === 0 ? n.table_header : n.table_cell).create(null, n.paragraph.create(null, r[c] ?? Fragment.empty))),
+        ),
+      ),
+    )
+    if (dispatch) {
+      const tr = state.tr.replaceWith(sel.range.start, sel.range.end, table)
+      tr.setSelection(TextSelection.near(tr.doc.resolve(sel.range.start + 4)))
+      dispatch(tr.scrollIntoView())
+    }
+    return true
+  }
+}
+
+/** Convertir le tableau du curseur en texte : une ligne par paragraphe, les cellules séparées (tabulation…). */
+export function tableToText(sep: CellSeparator): Command {
+  return (state, dispatch) => {
+    const t = tableAt(state)
+    if (!t) return false
+    const ch = sepChar(sep)
+    const out: PMNode[] = []
+    t.node.forEach((row) => {
+      const cells: Fragment[] = []
+      row.forEach((cell) => {
+        // Les paragraphes d'une cellule : réunis, séparés d'une espace (ou chacun le sien avec « paragraphe »).
+        const parts: PMNode[] = []
+        cell.descendants((x) => {
+          if (!x.isTextblock) return true
+          if (ch === null) out.push(n.paragraph.create(null, x.content))
+          else {
+            if (parts.length) parts.push(schema.text(' '))
+            x.forEach((c) => void parts.push(c))
+          }
+          return false
+        })
+        cells.push(Fragment.from(parts))
+      })
+      if (ch === null) return
+      const items: PMNode[] = []
+      cells.forEach((c, i) => {
+        if (i > 0) items.push(schema.text(ch))
+        c.forEach((x: PMNode) => void items.push(x))
+      })
+      out.push(n.paragraph.create(null, items))
+    })
+    if (dispatch) {
+      const tr = state.tr.replaceWith(t.pos, t.pos + t.node.nodeSize, out)
+      tr.setSelection(TextSelection.near(tr.doc.resolve(t.pos + 1)))
+      dispatch(tr.scrollIntoView())
+    }
+    return true
+  }
 }

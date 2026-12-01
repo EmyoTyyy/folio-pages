@@ -73,10 +73,13 @@ export interface Settings {
   /** Disposition des images insérées (« Définir comme disposition par défaut ») : habillage, alignement. */
   imageWrap: string
   imageAlign: string
+  /** Quadrillage montré (les formes déplacées s'y aimantent), et son pas en millimètres. */
+  gridlines: boolean
+  gridStep: number
 }
 
 const KEY = 'folio-pages:settings'
-const DEFAULTS: Settings = { reduceImages: true, markdownTyping: true, spellcheck: true, showMarks: false, zoom: 1, ribbonCollapsed: false, ribbonAutoHide: true, offline: false, autoUpdate: true, immWidth: 'moderate', immColor: 'none', immFocus: 0, immSpacing: false, readSpread: false, view: 'page', ruler: true, appearance: 'system', navPane: false, docsPane: null, commentsPane: true, authorName: '', trackView: 'all', reviewPane: 'off', mailVia: 'app', autoCorrect: true, acQuotes: true, acFrenchSpacing: true, acReplace: true, acCapitalize: false, acCustom: [], acRemoved: [], defaultDesign: null, typewriter: false, dimOthers: false, autoSave: false, longSentences: false, imageWrap: 'none', imageAlign: 'center' }
+const DEFAULTS: Settings = { reduceImages: true, markdownTyping: true, spellcheck: true, showMarks: false, zoom: 1, ribbonCollapsed: false, ribbonAutoHide: true, offline: false, autoUpdate: true, immWidth: 'moderate', immColor: 'none', immFocus: 0, immSpacing: false, readSpread: false, view: 'page', ruler: true, appearance: 'system', navPane: false, docsPane: null, commentsPane: true, authorName: '', trackView: 'all', reviewPane: 'off', mailVia: 'app', autoCorrect: true, acQuotes: true, acFrenchSpacing: true, acReplace: true, acCapitalize: false, acCustom: [], acRemoved: [], defaultDesign: null, typewriter: false, dimOthers: false, autoSave: false, longSentences: false, imageWrap: 'none', imageAlign: 'center', gridlines: false, gridStep: 5 }
 
 let current: Settings = load()
 const listeners = new Set<(s: Settings) => void>()
@@ -104,6 +107,7 @@ function load(): Settings {
     if (out.defaultDesign !== null && (typeof out.defaultDesign !== 'object' || Array.isArray(out.defaultDesign))) out.defaultDesign = null
     if (!(WRAPS as readonly string[]).includes(out.imageWrap)) out.imageWrap = 'none'
     if (!['left', 'center', 'right'].includes(out.imageAlign)) out.imageAlign = 'center'
+    if (![2.5, 5, 10].includes(out.gridStep)) out.gridStep = 5
     out.acRemoved = Array.isArray(out.acRemoved) ? out.acRemoved.filter((e): e is string => typeof e === 'string' && e.length <= 40).slice(0, 500) : []
     return out
   } catch {

@@ -38,7 +38,7 @@ While you write, a backup copy is kept **in your browser only**. If the tab or
 the browser closes before you save, reopen the file: Folio Pages offers to
 restore the changes, and warns you if the backup is older than the file.
 
-## What it does (version 0.20)
+## What it does (version 0.21)
 
 - **A ribbon**: File first, then Home, Insert, Design, Layout, References,
   Mailings, Review, View, AI and Help, with contextual Table, Picture Format and
@@ -186,6 +186,15 @@ restore the changes, and warns you if the backup is older than the file.
   corrections, and go back into the text in one click. In `.docx` they are real
   shapes, text boxes and anchored pictures (and come back as such); in
   `.odt`, LibreOffice shapes and frames.
+- **New in 0.21**: table formulas (**Table Layout → Formula**: `SUM(ABOVE)`,
+  `AVERAGE(LEFT)`, `B2*C2`…, with a number format, recalculated as the numbers
+  change), **Convert Text to Table** and back, the nine text places of a cell
+  plus a custom alignment in percent; find and replace by **Format** (bold, a
+  style…) and **Special** characters (`^t`, `^l`, `^#`, `^&`…); **Reveal
+  Formatting** (<kbd>Shift</kbd>+<kbd>F1</kbd>); ScreenTips on links and **Copy
+  Link to This Location**; **Gridlines** with snapping, linked text boxes,
+  editing a shape's text inside a group; AI tab quick actions, Le Chat and
+  Gemini, and a copy-only request for any other assistant.
 - **Customisable documents (new in 0.20)**: **Insert → Callout → Collapsible
   block** opens and closes with a click on its title; **Reveal block** hides an
   answer or a hint until the reader clicks it (each time the file opens; it

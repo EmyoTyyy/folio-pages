@@ -6,6 +6,8 @@
 // Clavier : touche Menu ou Maj+F10 ; flèches, Entrée, Échap.
 
 import * as DS from './display'
+import * as RV from './reveal'
+import * as R from './refs'
 import { chartAt } from '../editor/chart'
 import { saveAttachment, selectedAttachment } from '../editor/attachment'
 import { diagramAt, listItemsAt } from '../editor/diagram'
@@ -13,7 +15,7 @@ import { diagramDialog, editDiagramAt } from './diagram'
 import { figuresInSelection, picturesAt } from '../editor/pictures'
 import { holdsText, restack, selectedShapes, setWrap, shapeView } from '../editor/shapes'
 import { SHAPE_WRAPS } from '../format/types'
-import { altDialog, backInText, groupNow, placeFreely, toggleSelectionPane, ungroupNow } from './shapes'
+import { altDialog, backInText, groupNow, placeFreely, toggleSelectionPane, ungroupNow, vw } from './shapes'
 import { editPicturesAt, picturesDialog } from './piclayout'
 import { editChartAt } from './chart'
 import { NodeSelection, TextSelection } from 'prosemirror-state'
@@ -427,12 +429,14 @@ function entriesFor(app: FolioApp, view: EditorView): Entry[] {
     const src = (fig.node.attrs.src as string) ?? ''
     out.push(
       'sep',
-      { id: 'edit-picture', label: t('ctx.editPicture'), soon: true },
+      // Modifier l'image : l'onglet Format de l'image (retouches, rognage, styles).
+      { id: 'edit-picture', label: t('ctx.editPicture'), icon: I.image, disabled: !editable, run: () => (document.getElementById('fp-tab-image') as HTMLElement | null)?.click() },
       { id: 'change-picture', label: t('ctx.changePicture'), icon: I.image, disabled: !editable, sub: [{ id: 'replace-picture', label: t('ctx.fromFile'), icon: I.image, run: () => P.pickImage(app, true) }] },
       'sep',
-      { id: 'group', label: t('ctx.group'), icon: I.groupObj, soon: true },
-      { id: 'bring-front', label: t('ctx.bringFront'), icon: I.bringForward, soon: true },
-      { id: 'send-back', label: t('ctx.sendBack'), icon: I.sendBackward, soon: true },
+      // Grouper, premier plan, arrière-plan : l'image devient libre (même place), comme depuis son onglet.
+      { id: 'group', label: t('ctx.group'), icon: I.groupObj, disabled: !editable, run: () => void (placeFreely(app) && toast(t('pic.groupHint'), { kind: 'info', timeout: 8000 })) },
+      { id: 'bring-front', label: t('ctx.bringFront'), icon: I.bringForward, disabled: !editable, run: () => void (placeFreely(app) && restack(vw(app), selectedShapes(vw(app).state), 'front')) },
+      { id: 'send-back', label: t('ctx.sendBack'), icon: I.sendBackward, disabled: !editable, run: () => void (placeFreely(app) && restack(vw(app), selectedShapes(vw(app).state), 'back')) },
       'sep',
       linkMenu(),
       { id: 'save-picture', label: t('ctx.savePicture'), disabled: !src.startsWith('data:'), run: () => savePicture(src, (fig.node.attrs.alt as string) || app.title()) },
@@ -501,9 +505,9 @@ function entriesFor(app: FolioApp, view: EditorView): Entry[] {
   }
 
   // Texte : lien vers l'emplacement, police, paragraphe, synonymes, lecture, lien, commentaire.
-  out.push('sep', { id: 'copy-link-location', label: t('ctx.copyLinkLoc'), icon: I.copyLinkLoc, soon: true })
+  out.push('sep', { id: 'copy-link-location', label: t('ctx.copyLinkLoc'), icon: I.copyLinkLoc, run: () => void R.copyLinkToHere(app) })
   if (!m) {
-    out.push('sep', { id: 'font', label: t('ctx.font'), icon: I.font, disabled: !editable, run: () => P.fontDialog(app) }, { id: 'paragraph', label: t('ctx.paragraph'), icon: I.paragraph, disabled: !editable, run: () => P.paragraphDialog(app) }, { id: 'tags', label: t('tags.action'), icon: I.tag, disabled: !editable, run: () => DS.tagsDialog(app) })
+    out.push('sep', { id: 'font', label: t('ctx.font'), icon: I.font, disabled: !editable, run: () => P.fontDialog(app) }, { id: 'paragraph', label: t('ctx.paragraph'), icon: I.paragraph, disabled: !editable, run: () => P.paragraphDialog(app) }, { id: 'tags', label: t('tags.action'), icon: I.tag, disabled: !editable, run: () => DS.tagsDialog(app) }, { id: 'reveal-formatting', label: t('reveal.title'), icon: I.eye, keys: `${t('key.shift')}+F1`, run: () => RV.toggleReveal(app, true) })
   }
   // Synonymes et recherche en ligne (bloqués hors ligne) : le volet « Rechercher ».
   const word = O.wordAtCursor(app)
@@ -592,6 +596,9 @@ function selectNearest(view: EditorView, e: MouseEvent): void {
   }
 }
 
+/** Les volets autour de la page. */
+const SIDE_PANES = '.fp-nav, .fp-cm, .fp-review, .fp-selpane, .fp-reveal, .fp-docs, .fp-lookup'
+
 export function installContextMenu(app: FolioApp): void {
   const viewOf = (el: Element | null): EditorView | null => {
     if (!el) return null
@@ -600,6 +607,8 @@ export function installContextMenu(app: FolioApp): void {
     return null
   }
   document.addEventListener('contextmenu', (e) => {
+    // Un volet a déjà ouvert son propre menu (une ligne de l'arbre des documents…).
+    if (e.defaultPrevented) return
     // Maj+clic droit : le menu du navigateur (orthographe, inspecter…).
     if (e.shiftKey) return
     const target = e.target as Element
@@ -616,6 +625,11 @@ export function installContextMenu(app: FolioApp): void {
     e.preventDefault()
     // Le menu lui-même, une liste ouverte : rien.
     if (target.closest('[data-context-menu], .fp-ctx, .fp-popover, .fp-ctx-mini')) return
+    // Les volets (Documents, Navigation, Commentaires, Sélection, Révéler la mise en forme…) : pas le menu du document.
+    if (target.closest(SIDE_PANES)) {
+      new ContextMenu(app, chromeEntries(app), e.clientX, e.clientY, false)
+      return
+    }
     // Autour de la page (marges, fond) : le menu du texte, au plus près du clic.
     if (target.closest('.fp-canvas, .fp-page, .fp-pages, .fp-workspace')) {
       app.view.focus()

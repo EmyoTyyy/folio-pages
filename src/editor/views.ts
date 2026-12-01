@@ -1,6 +1,8 @@
 // Vues de nœuds : images (redimensionnement, rognage, rotation, légende),
 // champs (valeur calculée), tableaux (attributs de style sur <table>).
 
+import { formulaErrors, formulaText, type FormulaCell, type FormulaGrid, type FormulaHere } from '../format/formula'
+import { fieldToken } from '../format/fields'
 import { activeVariant, hiddenBy } from '../format/display'
 import type { Tags, Variant } from '../format/types'
 import { adjustCss, contourWrap, floatSide, REFLECTION_MASK } from '../format/picture'
@@ -9,7 +11,7 @@ import { displayScale } from '../layout/scale'
 import { closeHistory } from 'prosemirror-history'
 import type { Node as PMNode } from 'prosemirror-model'
 import { NodeSelection, Plugin, PluginKey, type EditorState } from 'prosemirror-state'
-import { TableView } from 'prosemirror-tables'
+import { TableMap, TableView } from 'prosemirror-tables'
 import { Decoration, DecorationSet, type EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view'
 import { cssColor } from '../format/color'
 import { fieldValue, type FieldContext } from '../format/fields'
@@ -693,13 +695,23 @@ export function fieldsPlugin(context: FieldContextProvider): Plugin<DecorationSe
   const build = (state: EditorState): DecorationSet => {
     const ctx = context(state.doc)
     const decos: Decoration[] = []
+    // Formules de tableau : la cellule (grille, ligne, colonne) de chacune, calculée avec son tableau.
+    const lang = (state.doc.attrs.lang as string) || 'fr'
+    const formulaAt = new Map<number, FormulaHere>()
     state.doc.descendants((node, pos) => {
+      if (node.type.name === 'table') {
+        tableFormulas(node, pos, lang, formulaAt)
+        return true
+      }
       if (node.type.name !== 'field') return true
-      const value = fieldValue(node.attrs.name as FieldName, node.attrs.format, {
-        ...ctx,
-        page: ctx.pageAt ? ctx.pageAt(pos) : 1,
-        pages: ctx.pages ?? 1,
-      })
+      const value =
+        node.attrs.name === 'formula'
+          ? formulaText(node.attrs.expr as string, node.attrs.format as string, formulaAt.get(pos) ?? { grid: null, row: 0, col: 0, lang }, lang, formulaErrors(lang))
+          : fieldValue(node.attrs.name as FieldName, node.attrs.format, {
+              ...ctx,
+              page: ctx.pageAt ? ctx.pageAt(pos) : 1,
+              pages: ctx.pages ?? 1,
+            })
       decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-value': value }, { value }))
       return false
     })
@@ -737,7 +749,8 @@ class FieldView implements NodeView {
     this.dom.dataset.field = this.node.attrs.name
     this.dom.textContent = value || `{{${this.node.attrs.name}}}`
     this.dom.classList.toggle('is-empty', !value)
-    this.dom.title = `{{${this.node.attrs.name}${this.node.attrs.format ? ':' + this.node.attrs.format : ''}}}`
+    this.dom.classList.toggle('is-error', this.node.attrs.name === 'formula' && value.startsWith('!'))
+    this.dom.title = fieldToken({ name: this.node.attrs.name as FieldName, format: this.node.attrs.format as string, expr: this.node.attrs.expr as string })
   }
   update(node: PMNode, decorations: readonly Decoration[]): boolean {
     if (node.type !== this.node.type) return false
@@ -754,6 +767,53 @@ class FieldView implements NodeView {
   ignoreMutation(): boolean {
     return true
   }
+}
+
+/**
+ * Les formules d'un tableau de l'éditeur : la grille (cellules fusionnées comprises,
+ * d'après TableMap) et la place de chaque champ « formula » qu'il contient.
+ */
+function tableFormulas(table: PMNode, tablePos: number, lang: string, out: Map<number, FormulaHere>): void {
+  let found = false
+  table.descendants((n) => {
+    if (found) return false
+    if (n.type.name === 'field' && n.attrs.name === 'formula') found = true
+    return !found
+  })
+  if (!found) return
+  const map = TableMap.get(table)
+  const cells: FormulaCell[][] = []
+  const ids: number[][] = []
+  const fields: { pos: number; row: number; col: number }[] = []
+  const seen = new Map<number, FormulaCell>()
+  for (let r = 0; r < map.height; r++) {
+    cells[r] = []
+    ids[r] = []
+    for (let c = 0; c < map.width; c++) {
+      const off = map.map[r * map.width + c]
+      ids[r][c] = off
+      let v = seen.get(off)
+      if (!v) {
+        const cell = table.nodeAt(off)!
+        let f: PMNode | null = null
+        cell.descendants((n) => {
+          if (!f && n.type.name === 'field' && n.attrs.name === 'formula') f = n
+          return !f
+        })
+        const formula = f as PMNode | null
+        v = formula ? { expr: formula.attrs.expr as string, format: formula.attrs.format as string } : { text: cell.textContent }
+        seen.set(off, v)
+        // Toutes les formules de la cellule (la première décide de la valeur de la cellule pour les autres).
+        cell.descendants((n, p) => {
+          if (n.type.name === 'field' && n.attrs.name === 'formula') fields.push({ pos: tablePos + 1 + off + 1 + p, row: r, col: c })
+          return true
+        })
+      }
+      cells[r][c] = v
+    }
+  }
+  const grid: FormulaGrid = { cells, ids }
+  for (const f of fields) out.set(f.pos, { grid, row: f.row, col: f.col, lang })
 }
 
 // --- tableaux -----------------------------------------------------------------

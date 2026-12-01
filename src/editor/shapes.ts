@@ -19,7 +19,7 @@ import { Decoration, DecorationSet, type EditorView, type NodeView } from 'prose
 import { cssColor } from '../format/color'
 import { pictureHtml, shapeSvg, textColorOf, wrapsText, type Paint } from '../format/shapedraw'
 import { isLineKind, textBox } from '../format/shapes'
-import type { ShapeInline, Theme } from '../format/types'
+import type { Block, ShapeInline, Theme } from '../format/types'
 import { displayScale } from '../layout/scale'
 import { renderBlocks } from '../layout/sheets'
 import { schema } from './schema'
@@ -32,7 +32,8 @@ const round = (v: number) => Math.round(v * 10) / 10
 
 export interface ShapeHooks {
   /** Écrire dans la forme (double-clic, Entrée, une lettre) : l'interface ouvre un petit éditeur dans `host`. */
-  editText: (pos: number, host: HTMLElement, first?: string) => void
+  /** `path` : la forme d'un groupe (indices dans children, du groupe vers elle). */
+  editText: (pos: number, host: HTMLElement, first?: string, path?: number[]) => void
   /** Infobulle. */
   label: (d: ShapeInline) => string
 }
@@ -104,9 +105,10 @@ function fill(box: HTMLElement, d: ShapeInline, paint: Paint, theme: Theme): HTM
   const tpl = document.createElement('template')
   if (d.shape === 'group') {
     box.replaceChildren()
-    for (const c of d.children ?? []) {
+    for (const [i, c] of (d.children ?? []).entries()) {
       const kid = document.createElement('span')
       kid.className = 'fp-shape__kid'
+      kid.dataset.kid = String(i)
       if (c.hidden) kid.hidden = true
       placeLocal(kid, c)
       fill(kid, c, paint, theme)
@@ -242,6 +244,153 @@ function nearestTextblock(view: EditorView, clientY: number): { pos: number; el:
   return b ? { pos: b.pos, el: b.el } : null
 }
 
+// --- zones de texte liées ------------------------------------------------------------
+
+/** Un point du texte rendu : les indices des nœuds depuis la racine, et le caractère. */
+export interface TextPoint {
+  path: number[]
+  offset: number
+}
+
+function nodeAtPath(root: Node, path: number[]): Node | null {
+  let n: Node | null = root
+  for (const i of path) n = n?.childNodes[i] ?? null
+  return n
+}
+
+/** Le rectangle du caractère au point (dans un autre rendu du même texte). */
+function pointRect(root: HTMLElement, p: TextPoint): DOMRect | null {
+  const node = nodeAtPath(root, p.path)
+  if (!node || node.nodeType !== Node.TEXT_NODE) return null
+  const r = document.createRange()
+  const len = node.nodeValue?.length ?? 0
+  r.setStart(node, Math.min(p.offset, Math.max(0, len - 1)))
+  r.setEnd(node, Math.min(p.offset + 1, len))
+  return r.getClientRects()[0] ?? r.getBoundingClientRect()
+}
+
+/** Le premier caractère dont la ligne descend sous `y` (écran) ; null si tout est au-dessus. */
+function pointBelow(root: HTMLElement, y: number): TextPoint | null {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const r = document.createRange()
+  let node: Node | null
+  while ((node = walker.nextNode())) {
+    const len = node.nodeValue?.length ?? 0
+    if (!len) continue
+    r.selectNodeContents(node)
+    const rects = Array.from(r.getClientRects())
+    if (!rects.length || rects[rects.length - 1].bottom <= y) continue
+    // Le premier caractère du texte dont le bas dépasse : recherche par moitiés.
+    let lo = 0
+    let hi = len - 1
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      r.setStart(node, mid)
+      r.setEnd(node, mid + 1)
+      if ((r.getClientRects()[0]?.bottom ?? 0) > y) hi = mid
+      else lo = mid + 1
+    }
+    const path: number[] = []
+    for (let n: Node | null = node; n && n !== root; n = n.parentNode) path.unshift(Array.prototype.indexOf.call(n.parentNode!.childNodes, n))
+    return { path, offset: lo }
+  }
+  return null
+}
+
+/** La première zone de la chaîne d'une forme (elle-même si elle n'en suit aucune). */
+export function chainHead(doc: PMNode, id: string): string {
+  const prev = new Map<string, string>()
+  for (const s of allShapes(doc)) if (s.data.next) prev.set(s.data.next, s.data.id)
+  let cur = id
+  const seen = new Set<string>()
+  while (prev.has(cur) && !seen.has(cur)) {
+    seen.add(cur)
+    cur = prev.get(cur)!
+  }
+  return cur
+}
+
+/**
+ * Lie la zone `from` à la zone `to` (le texte continue de l'une à l'autre) ; `to` null
+ * rompt le lien. Le texte propre de `to` rejoint la fin de celui de la chaîne. Faux si
+ * le lien est impossible (une ligne, une image, un groupe, une zone déjà liée, une boucle).
+ */
+export function linkBoxes(view: EditorView, fromId: string, to: string | null): boolean {
+  const all = allShapes(view.state.doc)
+  const a = all.find((s) => s.data.id === fromId)
+  if (!a) return false
+  if (to === null) {
+    if (!a.data.next) return false
+    const { next, ...rest } = a.data
+    void next
+    view.dispatch(view.state.tr.setNodeMarkup(a.pos, null, { data: rest }))
+    return true
+  }
+  const b = all.find((s) => s.data.id === to)
+  if (!b || b.data.id === a.data.id || !holdsText(a.data) || !holdsText(b.data) || a.data.next) return false
+  if (all.some((s) => s.data.next === to)) return false
+  // Pas de boucle : `to` ne doit pas mener à `from`.
+  for (let cur: ShapeRef | undefined = b, n = 0; cur && n < 200; cur = all.find((s) => s.data.id === cur!.data.next), n++) if (cur.data.id === fromId || chainHead(view.state.doc, fromId) === cur.data.id) return false
+  const headId = chainHead(view.state.doc, fromId)
+  const head = all.find((s) => s.data.id === headId)!
+  let tr = view.state.tr.setNodeMarkup(a.pos, null, { data: { ...(headId === a.data.id ? { ...a.data, blocks: [...(a.data.blocks ?? []), ...(b.data.blocks ?? [])] } : a.data), next: to } })
+  if (b.data.blocks?.length) {
+    const { blocks, ...rest } = b.data
+    void blocks
+    tr = tr.setNodeMarkup(b.pos, null, { data: rest })
+    if (headId !== a.data.id) tr = tr.setNodeMarkup(head.pos, null, { data: { ...head.data, blocks: [...(head.data.blocks ?? []), ...b.data.blocks] } })
+  }
+  view.dispatch(tr)
+  return true
+}
+
+/** Fait couler le texte de chaque chaîne de zones liées, de la première à la dernière. */
+export function flowLinkedBoxes(view: EditorView): void {
+  const all = allShapes(view.state.doc)
+  if (!all.some((s) => s.data.next)) return
+  const byId = new Map(all.map((s) => [s.data.id, s]))
+  const followers = new Set(all.map((s) => s.data.next).filter(Boolean) as string[])
+  for (const head of all) {
+    if (!head.data.next || followers.has(head.data.id)) continue
+    let from: TextPoint | null = null
+    let cur: ShapeRef | undefined = head
+    const seen = new Set<string>()
+    let first = true
+    while (cur && !seen.has(cur.data.id)) {
+      seen.add(cur.data.id)
+      const v = views.get(cur.data.id)
+      if (!v) break
+      if (!first && !from) v.flow([], null)
+      else from = v.flow(head.data.blocks ?? [], from)
+      first = false
+      cur = cur.data.next ? byId.get(cur.data.next) : undefined
+    }
+  }
+}
+
+/** La forme d'un groupe au bout d'un chemin d'indices (vide : la forme elle-même). */
+export function childAt(d: ShapeInline, path: number[]): ShapeInline | null {
+  let cur: ShapeInline | undefined = d
+  for (const i of path) cur = cur?.children?.[i]
+  return cur ?? null
+}
+
+/** La forme avec celle du bout du chemin remplacée (copies le long du chemin). */
+export function withChild(d: ShapeInline, path: number[], fn: (c: ShapeInline) => ShapeInline): ShapeInline {
+  if (!path.length) return fn(d)
+  const [i, ...rest] = path
+  const kids = [...(d.children ?? [])]
+  if (!kids[i]) return d
+  kids[i] = withChild(kids[i], rest, fn)
+  return { ...d, children: kids }
+}
+
+/** Quadrillage : pas d'aimantation des formes déplacées (pt), ou null. */
+let gridStep: number | null = null
+export function setGridSnap(step: number | null): void {
+  gridStep = step && step > 0 ? step : null
+}
+
 /** Position d'une forme dans un repère commun (pt) : x depuis la marge, y depuis le haut du texte. */
 export function pagePoint(view: EditorView, ref: ShapeRef): { x: number; y: number } | null {
   const a = anchorOf(view, ref.pos)
@@ -336,6 +485,16 @@ export class ShapeView implements NodeView {
     this.box.addEventListener('dblclick', (e) => {
       if (this.editing) return
       e.preventDefault()
+      // Dans un groupe : le texte de la forme double-cliquée, sans dégrouper.
+      if (this.data.shape === 'group') {
+        // La forme sous le pointeur (le cadre du groupe garde le pointeur : la cible de l'événement est lui).
+        const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => typeof x.closest === 'function' && x.closest('.fp-shape__kid') && this.box.contains(x)) ?? null
+        const path: number[] = []
+        for (let el = under?.closest('.fp-shape__kid') ?? null; el && this.box.contains(el); el = el.parentElement?.closest('.fp-shape__kid') ?? null) path.unshift(Number((el as HTMLElement).dataset.kid))
+        const kid = childAt(this.data, path)
+        if (path.length && kid && holdsText(kid)) this.startEditing(undefined, path)
+        return
+      }
       this.startEditing()
     })
     this.render()
@@ -366,6 +525,7 @@ export class ShapeView implements NodeView {
     }
     this.drawn = this.preview ? null : key
     this.dom.dataset.shape = d.shape
+    this.dom.dataset.shapeId = d.id
     this.dom.dataset.wrap = d.wrap ?? 'front'
     this.dom.title = this.hooks?.label(d) ?? ''
     this.dom.hidden = !!d.hidden
@@ -509,13 +669,23 @@ export class ShapeView implements NodeView {
   }
 
   /** Écrire dans la forme : l'interface ouvre un éditeur dans la zone du texte. */
-  startEditing(first?: string): void {
+  startEditing(first?: string, path?: number[]): void {
+    // Une zone liée qui en suit une autre : le texte s'écrit dans la première de la chaîne.
+    const head = chainHead(this.view.state.doc, this.data.id)
+    if (head && head !== this.data.id && !path) return void views.get(head)?.startEditing(first)
     const pos = this.getPos()
-    if (pos === undefined || !this.text || !this.view.editable || !this.hooks) return
+    // La zone du texte : la sienne, ou celle de la forme du groupe (au bout du chemin).
+    let host: HTMLElement | null = this.text
+    if (path?.length) {
+      let el: Element | null = this.box
+      for (const i of path) el = el ? (Array.from(el.children).find((c) => (c as HTMLElement).dataset.kid === String(i)) ?? null) : null
+      host = (el?.querySelector(':scope > .fp-shape__text') as HTMLElement | null) ?? null
+    }
+    if (pos === undefined || !host || !this.view.editable || !this.hooks) return
     this.editing = true
     this.box.classList.add('is-editing')
     this.drawHandles()
-    this.hooks.editText(pos, this.text, first)
+    this.hooks.editText(pos, host, first, path)
   }
 
   /** Fin de l'écriture : la forme se redessine avec son texte. */
@@ -525,10 +695,39 @@ export class ShapeView implements NodeView {
     this.box.classList.remove('is-editing')
     this.drawn = null
     this.render()
+    // Une chaîne de zones liées : le texte coule de nouveau.
+    if (this.data.next) requestAnimationFrame(() => flowLinkedBoxes(this.view))
   }
 
   get isEditing(): boolean {
     return this.editing
+  }
+
+  get editorView(): EditorView {
+    return this.view
+  }
+
+  /**
+   * Zones liées : montre le texte de la chaîne à partir du point `from` (null : depuis le
+   * début), sans dépasser la zone ; renvoie le point où il continue (null : tout tient).
+   */
+  flow(blocks: Block[], from: TextPoint | null): TextPoint | null {
+    const text = this.text
+    if (!text || this.editing || this.data.rotate) return null
+    text.classList.add('fp-shape__text--linked')
+    const inner = document.createElement('div')
+    inner.className = 'fp-shape__flow'
+    if (blocks.length) inner.append(renderBlocks(blocks, {}))
+    text.replaceChildren(inner)
+    const scale = scaleOf(this.view)
+    if (from) {
+      const at = pointRect(inner, from)
+      if (!at) return null
+      inner.style.marginTop = `${-(at.top - inner.getBoundingClientRect().top) / scale}px`
+    }
+    const cs = getComputedStyle(text)
+    const bottom = text.getBoundingClientRect().bottom - (parseFloat(cs.paddingBottom) || 0) * scale
+    return pointBelow(inner, bottom + 0.5)
   }
 
   get isFixed(): boolean {
@@ -601,9 +800,20 @@ export class ShapeView implements NodeView {
     const list = moving.some((m) => m.data.id === this.data.id) ? moving : [{ pos: this.getPos()!, node: this.node, data: this.data }]
     if (this.data.wrap === 'inline' && list.length === 1) return this.dragInline(e)
     let last = { dx: 0, dy: 0 }
+    // Quadrillage : le coin de la forme saisie s'aimante aux lignes (depuis le coin de la zone du texte ; Alt : librement).
+    const r0 = this.box.getBoundingClientRect()
+    const area = pageArea(this.view, r0.top)
+    const sc = scaleOf(this.view)
+    const x0 = (r0.left - area.left) / sc / PX
+    const y0 = (r0.top - area.top) / sc / PX
+    const snap = (v: number, step: number) => Math.round(v / step) * step
     this.track(
       e,
-      (dx, dy) => {
+      (dx, dy, ev) => {
+        if (gridStep && !ev.altKey) {
+          dx = snap(x0 + dx, gridStep) - x0
+          dy = snap(y0 + dy, gridStep) - y0
+        }
         last = { dx, dy }
         for (const m of list) {
           const v = views.get(m.data.id)
@@ -1358,6 +1568,11 @@ export function shapesPlugin(_hooks: ShapeHooks | undefined): Plugin {
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       for (const v of views.values()) v.place()
+      // Zones de texte liées : le texte coule d'une zone à la suivante.
+      for (const v of views.values()) {
+        flowLinkedBoxes(v.editorView)
+        break
+      }
     })
   }
   return new Plugin<ShapesState>({
@@ -1375,12 +1590,17 @@ export function shapesPlugin(_hooks: ShapeHooks | undefined): Plugin {
       },
     },
     appendTransaction: (trs, _old, state) => (trs.some((t) => t.docChanged && pastesShape(t)) ? uniqueIds(state.tr) : null),
-    view: () => ({
+    view: () => {
+      // Dès l'ouverture (et quand les polices sont prêtes) : les zones liées font couler leur texte.
+      placeAll()
+      void document.fonts?.ready.then(placeAll)
+      return {
       update: (view, prev) => {
         if (view.state.doc !== prev.doc || view.state.doc.attrs.theme !== prev.doc.attrs.theme) placeAll()
       },
       destroy: () => cancelAnimationFrame(frame),
-    }),
+      }
+    },
     props: {
       decorations: (state) => {
         const all = allShapes(state.doc)

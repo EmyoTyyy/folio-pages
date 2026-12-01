@@ -205,7 +205,11 @@ export function runsFrom(content: unknown[], ctx: Ctx, path = ''): Inline[] {
     if (typeof r === 'string') items.push({ text: r })
     else {
       const o = r as Raw
-      if (o.type === 'field') items.push({ type: 'field', name: o.name as FieldName, format: String(o.format ?? ''), ...cleanMarks(o) })
+      if (o.type === 'field') {
+        // Une formule sans expression n'a pas de sens.
+        if (o.name === 'formula' && !String(o.expr ?? '').trim()) continue
+        items.push({ type: 'field', name: o.name as FieldName, format: String(o.format ?? ''), ...(o.name === 'formula' ? { expr: String(o.expr).trim() } : {}), ...cleanMarks(o) })
+      }
       else if (o.type === 'note') items.push(noteFrom(o, ctx, path))
       else if (o.type === 'mergefield') {
         const name = String(o.name ?? '').trim()
@@ -327,6 +331,61 @@ function shapeText(o: Raw, ctx: Ctx, path: string): Block[] {
   return blocks.filter((b, i) => !(i === blocks.length - 1 && b.type === 'paragraph' && !b.content.length && blocks.length === 1))
 }
 
+/**
+ * Zones de texte liées : chaque lien mène à une autre forme à texte du document, une
+ * chaîne ne boucle pas et une forme n'a qu'une précédente. Le texte propre d'une zone
+ * qui en suit une autre passe à la fin de celui de la première (rien n'est perdu).
+ */
+export function linkTextBoxes(blocks: Block[]): void {
+  const shapes = new Map<string, ShapeInline>()
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') {
+      const o = v as Raw
+      if (o.type === 'shape' && typeof o.id === 'string') {
+        shapes.set(o.id, o as unknown as ShapeInline)
+        return
+      }
+      for (const x of Object.values(o)) if (x && typeof x === 'object') walk(x)
+    }
+  }
+  walk(blocks)
+  const holds = (d: ShapeInline | undefined) => !!d && d.shape !== 'group' && d.shape !== 'picture' && !isLineKind(d.shape)
+  const taken = new Set<string>()
+  for (const d of shapes.values()) {
+    if (!d.next) continue
+    const target = shapes.get(d.next)
+    if (!holds(target) || d.next === d.id || taken.has(d.next)) {
+      delete d.next
+      continue
+    }
+    taken.add(d.next)
+  }
+  // Les boucles : coupées au premier retour.
+  for (const d of shapes.values()) {
+    const seen = new Set<string>([d.id])
+    let cur = d
+    while (cur.next) {
+      if (seen.has(cur.next)) {
+        delete cur.next
+        break
+      }
+      seen.add(cur.next)
+      cur = shapes.get(cur.next)!
+    }
+  }
+  // Le texte d'une zone suivante rejoint la fin de celui de la tête de sa chaîne.
+  const previous = new Map<string, string>()
+  for (const d of shapes.values()) if (d.next) previous.set(d.next, d.id)
+  for (const d of shapes.values()) {
+    if (!previous.has(d.id) || !d.blocks?.length) continue
+    let head = d
+    while (previous.has(head.id)) head = shapes.get(previous.get(head.id)!)!
+    head.blocks = [...(head.blocks ?? []), ...d.blocks]
+    delete d.blocks
+  }
+}
+
 /** Une forme validée → forme canonique (taille, couleurs et habillage explicites) ; null si elle n'a pas sa place. */
 function shapeFrom(o: Raw, ctx: Ctx, path: string, depth = 0): ShapeInline | null {
   if (ctx.inNote || ctx.noShapes) {
@@ -353,6 +412,8 @@ function shapeFrom(o: Raw, ctx: Ctx, path: string, depth = 0): ShapeInline | nul
   if (typeof o.z === 'number' && Number.isFinite(o.z)) out.z = Math.round(o.z)
   // Position fixe sur la page : seulement pour une forme hors du texte, pas dans un groupe.
   if (o.fixed === true && !depth && out.wrap !== 'inline') out.fixed = true
+  // Zone de texte liée (vérifiée avec tout le document : linkTextBoxes).
+  if (typeof o.next === 'string' && SHAPE_ID.test(o.next) && !depth && kind !== 'group' && kind !== 'picture' && !isLineKind(kind)) out.next = o.next
   if (kind === 'group') {
     const kids: ShapeInline[] = []
     if (depth < SHAPE_LIMITS.depth && Array.isArray(o.children)) {
@@ -962,6 +1023,7 @@ function normalizeCell(c: unknown, path: string, ctx: Ctx): TableCell {
   if (bg) cell.bg = bg
   if (o.valign === 'middle' || o.valign === 'bottom') cell.valign = o.valign
   if (o.textDir === 'tbrl' || o.textDir === 'btlr') cell.textDir = o.textDir
+  if (Array.isArray(o.position) && o.position.length === 2 && o.position.every((v) => typeof v === 'number')) cell.position = [Math.round(o.position[0] as number), Math.round(o.position[1] as number)]
   return cell
 }
 
@@ -1326,6 +1388,7 @@ export function normalizeDoc(raw: Raw, report: Report, now: string, known: Recor
     blocks = []
   }
   blocks = fixImagesDeep(blocks, 'blocks', ctx)
+  linkTextBoxes(blocks)
   const watermark = normalizeWatermark(raw.watermark as Raw | undefined, ctx)
   const lineNumbers = lineNumbersFrom(raw.lineNumbers)
   const variants = cleanVariants(raw.variants)

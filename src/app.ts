@@ -191,7 +191,7 @@ export class FolioApp {
   /** Modifier une disposition d'images (double-clic, Entrée) : branché par l'interface. */
   editPictures: ((pos: number) => void) | null = null
   /** Écrire dans une forme (l'interface ouvre un petit éditeur dans `host`). */
-  editShapeText: ((pos: number, host: HTMLElement, first?: string, view?: EditorView) => void) | null = null
+  editShapeText: ((pos: number, host: HTMLElement, first?: string, view?: EditorView, path?: number[]) => void) | null = null
   /** Modifier une formule (l'interface ouvre l'éditeur d'équation). */
   editMath: ((view: EditorView, pos: number) => void) | null = null
   /** Branchements des équations, partagés avec les éditeurs secondaires. */
@@ -307,12 +307,12 @@ export class FolioApp {
         label: () => t('pl.editHint'),
       },
       shapes: {
-        editText: (pos, host, first) => this.editShapeText?.(pos, host, first),
+        editText: (pos, host, first, path) => this.editShapeText?.(pos, host, first, undefined, path),
         label: (d) => d.name || t('shape.hint'),
       },
       callout: {
         menu: (pos, anchor) => this.calloutMenu?.(pos, anchor),
-        labels: () => ({ icon: t('callout.kindMenu'), title: t('callout.rename'), fold: t('fold.close'), unfold: t('fold.open'), reveal: t('reveal.show'), hide: t('reveal.hide'), mask: t('reveal.mask') }),
+        labels: () => ({ icon: t('callout.kindMenu'), title: t('callout.rename'), titleFold: t('callout.renameFold'), fold: t('fold.close'), unfold: t('fold.open'), reveal: t('reveal.show'), hide: t('reveal.hide'), mask: t('reveal.mask') }),
       },
       display: { labels: () => ({ fold: t('fold.heading'), unfold: t('fold.headingOpen') }) },
       math: this.mathHooks,

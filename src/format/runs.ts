@@ -1,6 +1,7 @@
 // Outils sur les éléments en ligne : comparaison des mises en forme et fusion
 // des morceaux voisins identiques, pour une forme canonique unique.
 
+import { fieldToken } from './fields'
 import { parseColor, parseHighlight } from './color'
 import { mathMarks, COMMENT_ID, RUN_FLAGS, RUN_VALUES, UNDERLINE_STYLES, isRun, type BookmarkInline, type CiteInline, type FormInline, type IndexInline, type Inline, type Marks, type Run, type SeqInline, type XrefInline } from './types'
 
@@ -9,6 +10,7 @@ export type { Marks }
 export function sameMarks(a: Marks, b: Marks): boolean {
   for (const f of RUN_FLAGS) if (!!a[f] !== !!b[f]) return false
   for (const v of RUN_VALUES) if ((a[v] ?? null) !== (b[v] ?? null)) return false
+  if ((a.linkTip ?? null) !== (b.linkTip ?? null)) return false
   const change = (c?: { author: string; date: string }) => (c ? `${c.author}\u0000${c.date}` : '')
   const fmt = (c?: Marks['formatChange']) => (c ? JSON.stringify(c) : '')
   return (a.comments ?? []).join(' ') === (b.comments ?? []).join(' ') && change(a.inserted) === change(b.inserted) && change(a.deleted) === change(b.deleted) && fmt(a.formatChange) === fmt(b.formatChange)
@@ -24,7 +26,11 @@ export function cleanMarks(m: Marks | Record<string, unknown>): Marks {
   for (const f of RUN_FLAGS) if (src[f] === true) out[f] = true
   // Exposant et indice s'excluent ; l'exposant l'emporte.
   if (out.sup && out.sub) delete out.sub
-  if (typeof src.link === 'string' && src.link) out.link = src.link
+  if (typeof src.link === 'string' && src.link) {
+    out.link = src.link
+    // L'info-bulle n'existe qu'avec un lien.
+    if (typeof src.linkTip === 'string' && src.linkTip.trim()) out.linkTip = src.linkTip.replace(/\s+/g, ' ').trim().slice(0, 255)
+  }
   if (typeof src.color === 'string') {
     const c = parseColor(src.color)
     if (c) out.color = c
@@ -86,7 +92,7 @@ export function mergeRuns(items: Inline[]): Inline[] {
       if (r.type === 'note') out.push({ type: 'note', kind: r.kind, blocks: r.blocks })
       else if (r.type === 'math') out.push({ type: 'math', tex: r.tex, ...mathMarks(r) })
       else if (r.type === 'mergefield') out.push({ type: 'mergefield', name: r.name, ...(r.opts ? { opts: { ...r.opts } } : {}), ...cleanMarks(r) })
-      else if (r.type === 'field') out.push({ type: r.type, name: r.name, format: r.format, ...cleanMarks(r) })
+      else if (r.type === 'field') out.push({ type: r.type, name: r.name, format: r.format, ...(r.name === 'formula' ? { expr: r.expr ?? '' } : {}), ...cleanMarks(r) })
       else if (r.type === 'formfield') out.push(formCopy(r))
       else if (r.type === 'attachment') out.push({ ...r })
       else if (r.type === 'shape') out.push(r)
@@ -150,7 +156,7 @@ export function refInline(r: RefInline): Inline {
 
 /** Texte brut d'éléments en ligne (un champ compte comme son jeton {{nom}}). */
 export const runsText = (items: Inline[]): string =>
-  items.map((r) => (isRun(r) ? r.text : r.type === 'field' ? `{{${r.name}${r.format ? ':' + r.format : ''}}}` : r.type === 'math' ? `$${r.tex}$` : r.type === 'mergefield' ? `«${r.name}»` : r.type === 'formfield' ? formText(r) : r.type === 'attachment' ? `[${r.name}]` : '')).join('')
+  items.map((r) => (isRun(r) ? r.text : r.type === 'field' ? fieldToken(r) : r.type === 'math' ? `$${r.tex}$` : r.type === 'mergefield' ? `«${r.name}»` : r.type === 'formfield' ? formText(r) : r.type === 'attachment' ? `[${r.name}]` : '')).join('')
 
 export const plainRuns = (text: string): Run[] => (text ? [{ text }] : [])
 

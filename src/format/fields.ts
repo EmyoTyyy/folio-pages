@@ -51,8 +51,15 @@ export function normalizeDateFormat(f: string): string {
     .replace(/J+/g, (m) => 'D'.repeat(m.length))
 }
 
-/** Lecture d'un champ écrit « {{nom}} » ou « {{nom:format}} ». */
-export function parseFieldToken(inner: string): { name: FieldName; format: string } | null {
+/** Lecture d'un champ écrit « {{nom}} » ou « {{nom:format}} » ; « {{=SUM(ABOVE) # 0,00}} » est une formule. */
+export function parseFieldToken(inner: string): { name: FieldName; format: string; expr?: string } | null {
+  if (/^\s*=/.test(inner)) {
+    const body = inner.replace(/^\s*=/, '')
+    const hash = body.lastIndexOf('#')
+    const expr = (hash < 0 ? body : body.slice(0, hash)).trim().slice(0, 200)
+    if (!expr) return null
+    return { name: 'formula', format: hash < 0 ? '' : body.slice(hash + 1).trim().slice(0, 60), expr }
+  }
   const i = inner.indexOf(':')
   const name = resolveFieldName(i < 0 ? inner : inner.slice(0, i))
   if (!name) return null
@@ -143,5 +150,14 @@ export function fieldValue(name: FieldName, format: string, ctx: FieldContext): 
       return ctx.formatPage ? ctx.formatPage(ctx.page) : String(ctx.page)
     case 'pages':
       return String(ctx.pages)
+    case 'formula':
+      // Calculée avec son tableau (format/formula.ts), pas ici.
+      return ''
   }
+}
+
+/** Le champ écrit en texte : « {{nom}} », « {{date:DD/MM/YYYY}} », « {{=SUM(ABOVE) # 0,00}} ». */
+export function fieldToken(f: { name: FieldName; format: string; expr?: string }): string {
+  if (f.name === 'formula') return `{{=${f.expr ?? ''}${f.format ? ` # ${f.format}` : ''}}}`
+  return `{{${f.name}${f.format ? ':' + f.format : ''}}}`
 }

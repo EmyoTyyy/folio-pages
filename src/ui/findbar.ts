@@ -6,8 +6,10 @@
 import { closeHistory } from 'prosemirror-history'
 import { TextSelection, type Command } from 'prosemirror-state'
 import type { FolioApp } from '../app'
-import { currentMatch, findKey, findNext, findState, replaceAll, replaceCurrent, setQuery, type FindQuery } from '../editor/find'
-import { getPageView } from './panels'
+import { currentMatch, findKey, findNext, findState, replaceAll, replaceCurrent, setQuery, type FindFormat, type FindQuery } from '../editor/find'
+import { BUILTIN_STYLE_IDS } from '../format/theme'
+import { getPageView, styleName } from './panels'
+import { Popover, popItem } from './popover'
 import { t } from '../i18n/i18n'
 import { h, icon } from './dom'
 import { ICONS, RIBBON_ICONS as I } from './icons'
@@ -22,6 +24,13 @@ class FindBar {
   private readonly count: HTMLElement
   private readonly replRow: HTMLElement
   private opts = { caseSensitive: false, wholeWord: false, regex: false, highlighted: false }
+  /** Mise en forme cherchée, et celle donnée en remplaçant. */
+  private format: FindFormat = {}
+  private replaceFormat: FindFormat = {}
+  private readonly formatLabel: HTMLElement
+  private readonly replaceFormatLabel: HTMLElement
+  /** Le dernier champ (chercher ou remplacer) : les caractères spéciaux y vont. */
+  private lastInput: HTMLInputElement
   private optButtons: Record<string, HTMLButtonElement> = {}
   private off: () => void
 
@@ -29,6 +38,11 @@ class FindBar {
     this.find = h('input', { type: 'search', class: 'fp-find__input', id: 'fp-find-input', 'aria-label': t('find.find'), placeholder: t('find.find'), spellcheck: 'false', autocomplete: 'off' }) as HTMLInputElement
     this.repl = h('input', { type: 'text', class: 'fp-find__input', id: 'fp-replace-input', 'aria-label': t('find.replaceWith'), placeholder: t('find.replaceWith'), spellcheck: 'false', autocomplete: 'off' }) as HTMLInputElement
     this.count = h('span', { class: 'fp-find__count', id: 'fp-find-count', 'aria-live': 'polite' })
+    this.lastInput = this.find
+    this.find.addEventListener('focus', () => (this.lastInput = this.find))
+    this.repl.addEventListener('focus', () => (this.lastInput = this.repl))
+    this.formatLabel = h('span', { class: 'fp-find__fmt', 'data-find-format': 'search' })
+    this.replaceFormatLabel = h('span', { class: 'fp-find__fmt', 'data-find-format': 'replace' })
     const opt = (key: keyof typeof this.opts, label: string, ic: string) => {
       const b = h('button', { type: 'button', class: 'fp-iconbtn fp-find__opt', 'data-opt': key, 'aria-pressed': 'false', title: label, 'aria-label': label }) as HTMLButtonElement
       b.append(icon(ic))
@@ -51,6 +65,8 @@ class FindBar {
       'div',
       { class: 'fp-find__row' },
       this.repl,
+      btn('replace-format', t('find.formatBtn'), null, () => this.formatMenu(true)),
+      this.replaceFormatLabel,
       btn('replace', t('find.replace'), null, () => this.replaceOne()),
       btn('replace-all', t('find.replaceAll'), null, () => {
         if (this.app.reading) return
@@ -73,6 +89,9 @@ class FindBar {
         opt('wholeWord', t('find.wholeWord'), I.wholeWord),
         opt('regex', t('find.regex'), I.regex),
         opt('highlighted', t('find.highlighted'), I.highlight),
+        btn('format', t('find.formatBtn'), null, () => this.formatMenu(false)),
+        btn('special', t('find.special'), null, () => this.specialMenu()),
+        this.formatLabel,
         btn('prev', t('find.prev'), I.arrowUp, () => this.go(-1)),
         btn('next', t('find.next'), I.arrowDown, () => this.go(1)),
         btn('close', t('action.close'), ICONS.close, () => this.close()),
@@ -102,7 +121,100 @@ class FindBar {
   }
 
   query(): FindQuery {
-    return { text: this.find.value, ...this.opts }
+    return { text: this.find.value, ...this.opts, ...(Object.keys(this.format).length ? { format: { ...this.format } } : {}), ...(Object.keys(this.replaceFormat).length ? { replaceFormat: { ...this.replaceFormat } } : {}) }
+  }
+
+  /** Format… : la mise en forme cherchée (ou, pour remplacer, donnée). Un clic coche ou décoche. */
+  private formatMenu(replace: boolean): void {
+    const anchor = this.el.querySelector(`[data-find="${replace ? 'replace-format' : 'format'}"]`) as HTMLElement
+    const target = replace ? this.replaceFormat : this.format
+    const toggle = (k: 'bold' | 'italic' | 'underline' | 'strike' | 'highlight' | 'color') => {
+      if (target[k]) delete target[k]
+      else if (k === 'color' && replace) target.color = '#c0392b'
+      else target[k] = true as never
+      this.formatChanged()
+    }
+    const styles = [...BUILTIN_STYLE_IDS, ...Object.keys(this.app.state.doc.attrs.styles ?? {}).filter((id) => !BUILTIN_STYLE_IDS.includes(id))]
+    const style = h('select', { class: 'fp-input', 'data-field': 'find-style', 'aria-label': t('find.style') }, h('option', { value: '' }, t('find.anyStyle')), ...styles.map((id) => h('option', { value: id, ...(target.style === id ? { selected: '' } : {}) }, styleName(this.app, id)))) as HTMLSelectElement
+    style.addEventListener('change', () => {
+      if (style.value) target.style = style.value
+      else delete target.style
+      this.formatChanged()
+    })
+    const item = (k: 'bold' | 'italic' | 'underline' | 'strike' | 'highlight' | 'color', label: string) => popItem(label, () => toggle(k), { 'data-find-fmt': k, role: 'menuitemcheckbox', 'aria-checked': String(!!target[k]) })
+    const list = h(
+      'div',
+      { class: 'fp-pop__list' },
+      item('bold', t('ribbon.bold')),
+      item('italic', t('ribbon.italic')),
+      item('underline', t('ribbon.underline')),
+      item('strike', t('ribbon.strike')),
+      item('highlight', replace ? t('find.fmtHighlightYellow') : t('find.fmtHighlight')),
+      item('color', replace ? t('find.fmtRed') : t('find.fmtColor')),
+      h('div', { class: 'fp-pop__sep', role: 'separator' }),
+      h('label', { class: 'fp-form__row fp-find__style' }, h('span', { class: 'fp-label' }, t('find.style')), style),
+      h('div', { class: 'fp-pop__sep', role: 'separator' }),
+      popItem(t('find.noFormat'), () => {
+        for (const k of Object.keys(target)) delete target[k as keyof FindFormat]
+        this.formatChanged()
+      }, { 'data-find-fmt': 'none' }),
+    )
+    new Popover({ anchor, content: list, name: replace ? 'find-replace-format' : 'find-format', keepFocus: true })
+  }
+
+  private formatChanged(): void {
+    const describe = (f: FindFormat, replace: boolean) =>
+      [
+        f.bold && t('ribbon.bold'),
+        f.italic && t('ribbon.italic'),
+        f.underline && t('ribbon.underline'),
+        f.strike && t('ribbon.strike'),
+        f.highlight && (replace ? t('find.fmtHighlightYellow') : t('find.fmtHighlight')),
+        f.color && (replace ? t('find.fmtRed') : t('find.fmtColor')),
+        f.style && styleName(this.app, f.style),
+      ]
+        .filter(Boolean)
+        .join(', ')
+    this.formatLabel.textContent = describe(this.format, false)
+    this.replaceFormatLabel.textContent = describe(this.replaceFormat, true)
+    this.search()
+  }
+
+  /** Spécial… : un caractère spécial (^t, ^#…) dans le champ de recherche ou de remplacement. */
+  private specialMenu(): void {
+    const anchor = this.el.querySelector('[data-find="special"]') as HTMLElement
+    const into = this.lastInput
+    const codes: [string, string][] = [
+      ['^t', t('find.sp.tab')],
+      ['^l', t('find.sp.break')],
+      ['^#', t('find.sp.digit')],
+      ['^$', t('find.sp.letter')],
+      ['^?', t('find.sp.any')],
+      ['^w', t('find.sp.space')],
+      ['^s', t('find.sp.nbsp')],
+      ['^-', t('find.sp.soft')],
+      ['^~', t('find.sp.nbhyphen')],
+      ['^+', t('find.sp.em')],
+      ['^=', t('find.sp.en')],
+      ['^&', t('find.sp.found')],
+      ['^^', t('find.sp.caret')],
+    ]
+    const list = h(
+      'div',
+      { class: 'fp-pop__list' },
+      ...codes
+        .filter(([c]) => (into === this.repl ? !['^#', '^$', '^?'].includes(c) : c !== '^&'))
+        .map(([code, label]) =>
+          popItem(h('span', { class: 'fp-find__sp' }, h('code', {}, code), label), () => {
+            const at = into.selectionStart ?? into.value.length
+            into.value = into.value.slice(0, at) + code + into.value.slice(into.selectionEnd ?? at)
+            into.focus()
+            into.setSelectionRange(at + code.length, at + code.length)
+            if (into === this.find) this.search()
+          }, { 'data-find-special': code }),
+        ),
+    )
+    new Popover({ anchor, content: list, name: 'find-special', keepFocus: true })
   }
 
   /**
@@ -167,7 +279,7 @@ class FindBar {
   renderCount(): void {
     const fs = findState(this.app.state)
     this.find.removeAttribute('aria-invalid')
-    if (!fs || !(fs.query?.text || fs.query?.highlighted)) this.count.textContent = ''
+    if (!fs || !(fs.query?.text || fs.query?.highlighted || fs.query?.format)) this.count.textContent = ''
     else if (fs.error) {
       this.count.textContent = t('find.invalid')
       this.find.setAttribute('aria-invalid', 'true')

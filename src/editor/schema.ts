@@ -126,6 +126,17 @@ const tables = tableNodes({
         if (value) attrs.style = `${attrs.style ?? ''}vertical-align:${value};`
       },
     },
+    /** Alignement personnalisé : [x %, y %] (placé à l'affichage par cellPositionPlugin). */
+    position: {
+      default: null,
+      getFromDOM: (dom) => {
+        const m = /^(\d{1,3}) (\d{1,3})$/.exec((dom as HTMLElement).getAttribute('data-position') ?? '')
+        return m ? [Math.min(100, Number(m[1])), Math.min(100, Number(m[2]))] : null
+      },
+      setDOMAttr: (value, attrs) => {
+        if (Array.isArray(value)) attrs['data-position'] = `${value[0]} ${value[1]}`
+      },
+    },
     /** Texte vertical : 'tbrl' (de haut en bas) ou 'btlr' (de bas en haut). */
     textDir: {
       default: null,
@@ -622,18 +633,21 @@ const nodes: Record<string, NodeSpec> = {
     group: 'inline',
     atom: true,
     selectable: true,
-    attrs: { name: { default: 'page' }, format: { default: '' } },
+    // expr : l'expression d'une formule de tableau (name « formula »).
+    attrs: { name: { default: 'page' }, format: { default: '' }, expr: { default: '' } },
     parseDOM: [
       {
         tag: 'span[data-field]',
         getAttrs: (dom) => {
           const name = (dom as HTMLElement).getAttribute('data-field') ?? ''
           if (!(FIELD_NAMES as readonly string[]).includes(name)) return false
-          return { name, format: ((dom as HTMLElement).getAttribute('data-format') ?? '').slice(0, 60) }
+          const expr = ((dom as HTMLElement).getAttribute('data-expr') ?? '').slice(0, 200)
+          if (name === 'formula' && !expr) return false
+          return { name, format: ((dom as HTMLElement).getAttribute('data-format') ?? '').slice(0, 60), expr }
         },
       },
     ],
-    toDOM: (node) => ['span', { class: 'fp-field', 'data-field': node.attrs.name, 'data-format': node.attrs.format }, `{{${node.attrs.name}}}`],
+    toDOM: (node) => ['span', { class: 'fp-field', 'data-field': node.attrs.name, 'data-format': node.attrs.format, ...(node.attrs.expr ? { 'data-expr': node.attrs.expr } : {}) }, node.textContent || `{{${node.attrs.name}}}`],
   },
   /**
    * Appel de note (de bas de page ou de fin) : un atome dont le contenu (blocs du
@@ -1009,19 +1023,21 @@ const marks: Record<string, MarkSpec> = {
     parseDOM: [{ tag: 'del.fp-del', getAttrs: (el) => changeAttrs(el as HTMLElement) }],
     toDOM: (m) => ['del', { class: 'fp-del', 'data-author': m.attrs.author, 'data-date': m.attrs.date, title: changeTitle(m.attrs) }, 0],
   },
+  // title : l'info-bulle du lien (au survol), ou null.
   link: {
-    attrs: { href: {} },
+    attrs: { href: {}, title: { default: null } },
     inclusive: false,
     parseDOM: [
       {
         tag: 'a[href]',
         getAttrs: (dom) => {
           const href = (dom as HTMLElement).getAttribute('href') ?? ''
-          return isSafeLink(href) && href.length <= 2048 ? { href } : false
+          const title = ((dom as HTMLElement).getAttribute('title') ?? '').replace(/\s+/g, ' ').trim().slice(0, 255)
+          return isSafeLink(href) && href.length <= 2048 ? { href, title: title || null } : false
         },
       },
     ],
-    toDOM: (mark) => ['a', { href: mark.attrs.href, rel: 'noopener noreferrer', target: '_blank' }, 0],
+    toDOM: (mark) => ['a', { href: mark.attrs.href, rel: 'noopener noreferrer', target: '_blank', ...(mark.attrs.title ? { title: mark.attrs.title } : {}) }, 0],
   },
   bold: {
     parseDOM: [

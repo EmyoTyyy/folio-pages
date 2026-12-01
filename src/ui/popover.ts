@@ -41,16 +41,23 @@ export class Popover {
   private readonly onResize = () => this.place()
 
   constructor(private o: PopoverOptions) {
+    this.el = h('div', { class: 'fp-popover', role: 'dialog', 'data-popover': o.name })
+    // Un second clic sur le bouton dont le menu est ouvert le referme (au lieu de le rouvrir).
+    if (openPop && openPop.o.anchor === o.anchor && openPop.isOpen) {
+      openPop.close(false)
+      this.closed = true
+      return
+    }
     openPop?.close(false)
     openPop = this
-    this.el = h('div', { class: 'fp-popover', role: 'dialog', 'data-popover': o.name })
     // Ouverte depuis la barre du menu contextuel : au-dessus du menu.
     if (o.anchor.closest('.fp-ctx-mini--floating')) this.el.classList.add('fp-popover--over-menu')
     // Un contenu qui défile lui-même (galerie des formes) : la fenêtre, elle, ne défile pas
     // (sinon deux barres de défilement l'une dans l'autre).
     if (o.content.hasAttribute('data-scrolls')) this.el.classList.add('fp-popover--inner-scroll')
     this.el.append(o.content)
-    document.body.append(this.el)
+    // Dans une fenêtre modale : dedans (sinon la fenêtre, au premier plan, la cacherait).
+    ;(o.anchor.closest('dialog[open]') ?? document.body).append(this.el)
     this.place()
     o.anchor.setAttribute('aria-expanded', 'true')
     document.addEventListener('pointerdown', this.onDown, true)

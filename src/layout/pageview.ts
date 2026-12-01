@@ -206,7 +206,9 @@ export class PageView {
     // qu'on ne modifie pas) : l'en-tête ouvert se ferme et le curseur va au point le plus proche.
     page.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || app.reading) return
-      const target = e.target as HTMLElement
+      // Firefox peut viser un nœud de texte (après un rendu) : son élément.
+      const target = (e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement) as HTMLElement | null
+      if (!target) return
       const zone = target.closest('.fp-hf-zone')
       const blank = target === page || target === app.view.dom.parentElement || (zone && !zone.classList.contains('is-editing') && !target.closest('.fp-note'))
       if (!blank) return
@@ -216,7 +218,8 @@ export class PageView {
     })
     // Notes : un clic sur le texte d'une note l'ouvre ; sur son numéro, on retourne à l'appel.
     const noteClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement
+      const target = (e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement) as HTMLElement | null
+      if (!target) return
       const note = target.closest<HTMLElement>('.fp-note')
       if (!note || note.classList.contains('is-editing')) return
       e.preventDefault()

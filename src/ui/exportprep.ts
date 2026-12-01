@@ -12,6 +12,8 @@ import type { FolioApp } from '../app'
 import { fixedOffsets } from '../editor/shapes'
 import { keyedPng } from '../editor/transparent'
 import { displayedDoc } from '../format/display'
+import { computeFormulas } from '../format/formula'
+import { nearestCellAlign } from '../format/cells'
 import type { FolioDoc } from '../format/types'
 
 type Raw = Record<string, unknown>
@@ -76,6 +78,6 @@ export function unfixShapes(app: FolioApp, doc: FolioDoc): FolioDoc {
 /** Le document à exporter : `pages` (le format a des pages : .docx, .odt) garde les positions fixes. */
 export async function exportDoc(app: FolioApp, pages: boolean): Promise<FolioDoc> {
   // getDoc() donne une copie neuve : on peut la modifier.
-  const doc = await bakeTransparent(displayedDoc(app.getDoc()))
+  const doc = await bakeTransparent(nearestCellAlign(computeFormulas(displayedDoc(app.getDoc()))))
   return pages ? doc : unfixShapes(app, doc)
 }

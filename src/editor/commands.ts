@@ -707,7 +707,7 @@ export function insertText(text: string): Command {
 }
 
 /** Lien sur la sélection (ou texte du lien inséré s'il n'y a pas de sélection). */
-export function setLink(href: string | null, text?: string): Command {
+export function setLink(href: string | null, text?: string, title: string | null = null): Command {
   return (state, dispatch) => {
     const { from, to, empty } = state.selection
     if (!dispatch) return true
@@ -719,15 +719,15 @@ export function setLink(href: string | null, text?: string): Command {
     } else if (empty) {
       const range = markRange(state, m.link)
       if (range) {
-        tr.removeMark(range.from, range.to, m.link).addMark(range.from, range.to, m.link.create({ href }))
+        tr.removeMark(range.from, range.to, m.link).addMark(range.from, range.to, m.link.create({ href, title }))
       } else {
         const label = text || href
         tr.insertText(label, from)
-        tr.addMark(from, from + label.length, m.link.create({ href }))
+        tr.addMark(from, from + label.length, m.link.create({ href, title }))
         tr.removeStoredMark(m.link)
       }
     } else {
-      tr.removeMark(from, to, m.link).addMark(from, to, m.link.create({ href }))
+      tr.removeMark(from, to, m.link).addMark(from, to, m.link.create({ href, title }))
     }
     dispatch(tr.scrollIntoView())
     return true

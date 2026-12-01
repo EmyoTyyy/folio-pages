@@ -30,8 +30,8 @@ test('jeu intégré : chercher en français, choisir une couleur, insérer (imag
   await expect(dlg.locator('[data-field="icons"] .fp-icons__btn')).toHaveCount(1)
   await expect(dlg.locator('[data-icon="heart"]')).toHaveAttribute('aria-label', 'cœur')
   // Couleur : la première couleur du thème (accent).
-  await dlg.locator('.fp-icons__color summary').click()
-  await dlg.locator('.fp-icons__color [data-color="accent1"]').click()
+  await dlg.locator('[data-action="icons-color"]').click()
+  await page.locator('[data-popover="icons-color"] [data-color="accent1"]').click()
   await dlg.locator('[data-icon="heart"]').click()
   await expect(dlg).toHaveCount(0)
   await expect(editor(page).locator('.fp-figure img')).toBeVisible()

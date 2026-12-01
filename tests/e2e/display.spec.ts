@@ -106,6 +106,42 @@ test('bloc repliable et bloc à révéler : insertion, ouvrir/fermer, cache pour
   errors.check()
 })
 
+test('bloc repliable : un clic sur le titre l’ouvre ou le ferme, un double-clic le renomme ; un long titre se lit en entier', async ({ page }, info) => {
+  const errors = watchErrors(page)
+  const long = 'Igor Stravinsky, Le Sacre du printemps : une chronologie détaillée de la création, des répétitions à la première, et de sa réception légendaire dans l’ordre du temps'
+  await openEditor(page, makeFile(info, 'titre.html', DOC([{ type: 'callout', title: long, fold: 'open', text: 'Contenu du bloc.' }, 'Après.'])).url)
+  const box = editor(page).locator('aside.fp-callout')
+  const title = box.locator('.fp-callout__title')
+  // Un clic : fermé, sans renommage ; un autre : ouvert.
+  await title.click()
+  await expect(box).toHaveAttribute('data-fold', 'closed')
+  await expect(box.locator('.fp-callout__rename')).toHaveCount(0)
+  await expect(box.getByText('Contenu du bloc.')).toBeHidden()
+  await title.click()
+  await expect(box).toHaveAttribute('data-fold', 'open')
+  // Double-clic : renommer, l'état ne change pas ; le champ fait plusieurs lignes, le titre entier y tient.
+  await title.dblclick()
+  const field = box.locator('.fp-callout__rename')
+  await expect(field).toBeFocused()
+  await expect(box).toHaveAttribute('data-fold', 'open')
+  const size = await field.evaluate((el: HTMLTextAreaElement) => ({ h: el.clientHeight, sh: el.scrollHeight, w: el.clientWidth, sw: el.scrollWidth, line: parseFloat(getComputedStyle(el).lineHeight) }))
+  expect(size.h).toBeGreaterThan(size.line * 1.5)
+  expect(size.sh).toBeLessThanOrEqual(size.h + 1)
+  expect(size.sw).toBeLessThanOrEqual(size.w + 1)
+  await field.fill('Le Sacre du printemps')
+  await field.press('Enter')
+  await expect(title).toHaveText('Le Sacre du printemps')
+  expect((await blocks(page))[0]).toMatchObject({ title: 'Le Sacre du printemps', fold: 'open' })
+  // Le menu de l'icône → Renommer : sans ouvrir ni fermer.
+  await box.locator('.fp-callout__icon').click()
+  await pop(page).locator('[data-callout-action="rename"]').click()
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  await expect(box).toHaveAttribute('data-fold', 'open')
+  await expect(title).toHaveText('Le Sacre du printemps')
+  errors.check()
+})
+
 test('étiquettes, variantes en un clic (barre d’état), table des matières et export qui suivent', async ({ page }, info) => {
   const errors = watchErrors(page)
   await openEditor(
