@@ -9,6 +9,7 @@
 // depuis notre dernier enregistrement : on ne détruit pas le travail d'autrui.
 
 import { idbDelete, idbGet, idbPut, STORES } from './idb'
+import { extractDocBlock } from './shell'
 
 interface Writable {
   write(data: Blob): Promise<void>
@@ -40,6 +41,28 @@ export async function undoubleExtension(handle: FsHandle, suggested: string): Pr
     await handle.move(suggested)
   } catch {
     /* on garde le nom donné par le navigateur */
+  }
+}
+
+/**
+ * Ce texte de fichier est-il celui de ce document (pour réécrire un fichier mémorisé) ?
+ * Même identifiant, et même date de modification que le fichier ouvert ou le dernier
+ * écrit : une autre copie du document (téléchargée, déplacée…) a le même identifiant
+ * mais pas forcément le même contenu. `blank` : une application vide (sans document).
+ */
+export function holdsDocument(text: string, id: string, modified: string | undefined, blank: boolean): boolean {
+  const block = extractDocBlock(text)
+  if (block === null) return false
+  if (block === '') return blank
+  const m = /"id"\s*:\s*"([A-Za-z0-9_-]{6,64})"/.exec(block)
+  if (!m || m[1] !== id) return false
+  if (!modified) return true
+  try {
+    const doc = JSON.parse(block) as { format?: string; meta?: { modified?: string } }
+    // Un fichier chiffré ne montre pas sa date : l'identifiant suffit.
+    return doc.format === 'folio/enc' || doc.meta?.modified === modified
+  } catch {
+    return false
   }
 }
 
@@ -127,6 +150,8 @@ export class Saver {
   private handle: FsHandle | null = null
   private stamp: Stamp | null = null
   private reconnectTried = false
+  /** Fichier choisi par prepare(), pas encore écrit. */
+  private picked: { handle: FsHandle; suggested: string } | null = null
 
   constructor(private opts: SaverOptions) {}
 
@@ -155,6 +180,32 @@ export class Saver {
   forget(): void {
     this.handle = null
     this.stamp = null
+    this.picked = null
+  }
+
+  /**
+   * Avant un travail long (télécharger une mise à jour) : retrouver le fichier, obtenir le
+   * droit d'y écrire, ou demander où il est, tant que le clic de l'utilisateur compte encore
+   * (le navigateur refuse ces fenêtres quelques secondes après lui). null : prêt à écrire.
+   */
+  async prepare(name?: string): Promise<SaveOutcome | null> {
+    const pick = picker()
+    if (!pick) return null
+    try {
+      if (!this.handle && !this.reconnectTried) {
+        this.reconnectTried = true
+        await this.reconnect()
+      }
+      if (this.handle) return (await this.permitted(this.handle)) ? null : { kind: 'denied' }
+      const suggested = name ?? this.opts.suggestedName()
+      const handle = await this.pickFile(pick, suggested)
+      if (!handle) return { kind: 'cancelled' }
+      this.picked = { handle, suggested }
+      return null
+    } catch (e) {
+      if (errName(e) === 'NotAllowedError' || errName(e) === 'SecurityError') return { kind: 'denied' }
+      return { kind: 'error', message: errMessage(e) }
+    }
   }
 
   /** `name` : le nom proposé à la place de celui du document (mise à jour : le fichier ouvert). */
@@ -167,30 +218,19 @@ export class Saver {
       return { kind: 'downloaded', name }
     }
     try {
+      if (this.picked) {
+        const p = this.picked
+        this.picked = null
+        return await this.writeNew(p.handle, html, p.suggested)
+      }
       if (!this.handle && !this.reconnectTried) {
         this.reconnectTried = true
         await this.reconnect()
       }
       if (!this.handle) {
-        let handle: FsHandle
-        try {
-          handle = await pick({
-            suggestedName: suggested,
-            id: 'folio-pages',
-            types: [{ description: 'Folio Pages', accept: { 'text/html': ['.html'] } }],
-          })
-        } catch (e) {
-          if (errName(e) === 'AbortError') return { kind: 'cancelled' }
-          throw e
-        }
-        await this.write(handle, html)
-        if (handle.name !== suggested) {
-          await undoubleExtension(handle, suggested)
-          this.stamp = await readStamp(handle)
-        }
-        this.handle = handle
-        void this.persist(handle)
-        return { kind: 'saved', name: handle.name }
+        const handle = await this.pickFile(pick, suggested)
+        if (!handle) return { kind: 'cancelled' }
+        return await this.writeNew(handle, html, suggested)
       }
       const handle = this.handle
       if (!(await this.permitted(handle))) return { kind: 'denied' }
@@ -202,6 +242,32 @@ export class Saver {
       if (errName(e) === 'NotAllowedError' || errName(e) === 'SecurityError') return { kind: 'denied' }
       return { kind: 'error', message: errMessage(e) }
     }
+  }
+
+  /** La fenêtre « Enregistrer sous » ; null si on l'a fermée. */
+  private async pickFile(pick: Picker, suggested: string): Promise<FsHandle | null> {
+    try {
+      return await pick({
+        suggestedName: suggested,
+        id: 'folio-pages',
+        types: [{ description: 'Folio Pages', accept: { 'text/html': ['.html'] } }],
+      })
+    } catch (e) {
+      if (errName(e) === 'AbortError') return null
+      throw e
+    }
+  }
+
+  /** Premier enregistrement dans un fichier choisi : on l'écrit, puis on s'en souvient. */
+  private async writeNew(handle: FsHandle, html: string, suggested: string): Promise<SaveOutcome> {
+    await this.write(handle, html)
+    if (handle.name !== suggested) {
+      await undoubleExtension(handle, suggested)
+      this.stamp = await readStamp(handle)
+    }
+    this.handle = handle
+    void this.persist(handle)
+    return { kind: 'saved', name: handle.name }
   }
 
   private async write(handle: FsHandle, html: string): Promise<void> {
@@ -233,6 +299,28 @@ export class Saver {
     if ((await handle.queryPermission({ mode: 'readwrite' })) === 'granted') return true
     if (!handle.requestPermission) return false
     return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted'
+  }
+
+  /**
+   * À l'ouverture : le fichier mémorisé, seulement si le navigateur permet déjà d'y écrire
+   * (rien n'est demandé). L'enregistrement automatique peut alors commencer tout de suite.
+   */
+  async reconnectQuietly(): Promise<boolean> {
+    if (this.handle || this.reconnectTried || !picker()) return this.handle !== null
+    const stored = await idbGet<StoredHandle>(STORES.handles, this.opts.docId())
+    const handle = stored?.handle
+    if (!handle || typeof handle.getFile !== 'function' || typeof handle.queryPermission !== 'function') return false
+    try {
+      if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return false
+      const file = await handle.getFile()
+      if (this.handle || !this.opts.belongs(await file.text())) return false
+      this.handle = handle
+      this.stamp = { lastModified: file.lastModified, size: file.size }
+      this.reconnectTried = true
+      return true
+    } catch {
+      return false
+    }
   }
 
   /** Retrouve le fichier où ce document a déjà été enregistré, s'il contient bien ce document. */

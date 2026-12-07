@@ -81,5 +81,7 @@ export function installAutoSave(app: FolioApp): HTMLElement {
     }
   })
   render()
+  // Le fichier déjà permis (Chrome : « Autoriser à chaque visite ») : l'enregistrement automatique part sans attendre Ctrl+S.
+  if (autoSaveWanted(app) && !app.hasFileHandle) void app.reconnectQuietly().then((ok) => ok && app.notifyUi())
   return sw
 }

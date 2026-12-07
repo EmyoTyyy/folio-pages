@@ -171,6 +171,7 @@ function offerUpdate(app: FolioApp, release: ReleaseInfo): void {
         run: async () => {
           const out = await app.updateFile(release, carryPacks)
           if (out.kind === 'error') toast(t('update.failed', { message: out.message }), { kind: 'error', timeout: 10000 })
+          if (out.kind === 'denied') toast(t('save.permissionDenied'), { kind: 'error', timeout: 10000 })
           if (out.kind === 'saved' || out.kind === 'downloaded') {
             applied = true
             app.notifyUi()

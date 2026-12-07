@@ -16,6 +16,22 @@
 
 import { isOffline, netFetch, OfflineError } from './net'
 import { extractDocBlock, spliceDocBlock } from './file/shell'
+import { t } from './i18n/i18n'
+
+/** Une réponse lue en entier dans le délai : une connexion qui ne répond plus ne bloque pas la mise à jour. */
+async function fetchWithin<T>(url: string, ms: number, read: (r: Response) => Promise<T>): Promise<{ res: Response; body: T }> {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null
+  const timer = setTimeout(() => ctl?.abort(), ms)
+  try {
+    const res = await netFetch(url, { cache: 'no-store', ...(ctl ? { signal: ctl.signal } : {}) })
+    return { res, body: res.ok ? await read(res) : (undefined as T) }
+  } catch (e) {
+    if (ctl?.signal.aborted) throw new Error(t('update.timeout'))
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export const APP_ID = 'folio-pages'
 export const APP_VERSION: string = __FOLIO_VERSION__
@@ -109,9 +125,9 @@ export async function verifyManifest(raw: string, key: JsonWebKey = RELEASE_KEY)
 export async function checkForUpdates(url = MANIFEST_URL, key: JsonWebKey = RELEASE_KEY, current = APP_VERSION): Promise<UpdateCheck> {
   if (isOffline()) return { status: 'offline' }
   try {
-    const res = await netFetch(url, { cache: 'no-store' })
+    const { res, body } = await fetchWithin(url, 20_000, (r) => r.text())
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const release = await verifyManifest(await res.text(), key)
+    const release = await verifyManifest(body, key)
     if (compareVersions(release.version, current) <= 0) return { status: 'current', version: current }
     return { status: 'update', release }
   } catch (e) {
@@ -126,9 +142,8 @@ export async function checkForUpdates(url = MANIFEST_URL, key: JsonWebKey = RELE
  * paquets de langue intégrés au fichier suivent (`carry`).
  */
 export async function buildUpdatedFile(release: ReleaseInfo, docBlock: string, carry: (html: string) => string = (x) => x): Promise<string> {
-  const res = await netFetch(release.url, { cache: 'no-store' })
+  const { res, body: bytes } = await fetchWithin(release.url, 90_000, (r) => r.arrayBuffer())
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const bytes = await res.arrayBuffer()
   if ((await sha256Hex(bytes)) !== release.sha256) throw new Error('integrity check failed')
   const shell = new TextDecoder().decode(bytes)
   if (extractDocBlock(shell) === null || !/<meta\s+name="generator"\s+content="folio-pages/i.test(shell)) throw new Error('not a Folio Pages file')

@@ -36,11 +36,11 @@ import type { Key } from './i18n/dict'
 import { fileSize, formatDate, lang, t } from './i18n/i18n'
 import { markupClasses } from './ui/markup'
 import { deleteSnapshot, findBlankSnapshot, getSnapshot, pruneSnapshots, putSnapshot } from './file/recovery'
-import { canWriteInPlace, fileNameFor, openedFileName, Saver, type FsHandle, type SaveOutcome } from './file/save'
+import { canWriteInPlace, fileNameFor, holdsDocument, openedFileName, Saver, type FsHandle, type SaveOutcome } from './file/save'
 import { rememberRecent } from './file/open'
 import { addVersion, listVersions, type Version, type VersionReason } from './file/versions'
 import { stats } from './editor/stats'
-import { extractDocBlock, serializeShell } from './file/shell'
+import { serializeShell } from './file/shell'
 import { encryptText, forgetKeys, SessionSealer } from './file/crypto'
 import { buildUpdatedFile, type ReleaseInfo } from './update'
 import { deleteVersions } from './file/versions'
@@ -112,6 +112,20 @@ export type TreeView =
   | { kind: 'doc'; key: string; title: string; active: boolean; dirty: boolean; open: boolean }
 
 export type ShortcutName = Parameters<NonNullable<EditorContext['onShortcut']>>[0]
+
+/** Le fichier a changé sur le disque depuis qu'on l'a lu : le remplacer quand même ? */
+async function askOverwrite(name: string): Promise<boolean> {
+  const choice = await openDialog({
+    name: 'conflict',
+    title: t('save.conflictTitle'),
+    body: [h('p', {}, t('save.conflictBody', { name }))],
+    actions: [
+      { label: t('action.cancel'), value: 'cancel' },
+      { label: t('save.overwrite'), value: 'overwrite', primary: true, danger: true },
+    ],
+  }).result
+  return choice === 'overwrite'
+}
 
 function firstHeadingText(node: PMNode): string {
   let found = ''
@@ -218,6 +232,8 @@ export class FolioApp {
   private plugins: ReturnType<typeof editorPlugins> = []
   /** Export de plusieurs documents : l'état réel, pendant qu'un document temporaire est affiché. */
   private realState: EditorState | null = null
+  /** Se résout quand le document temporaire laisse la place au vrai. */
+  private realDone: Promise<void> | null = null
   /** Défilement de la page (posé par l'interface), pour le retrouver en revenant sur un document. */
   scrollHooks: { get: () => number; set: (y: number) => void } | null = null
   /** Avant de changer de document (l'interface ferme ce qui est ouvert sur l'ancien). */
@@ -1100,6 +1116,8 @@ export class FolioApp {
     this.onBeforeSwitch?.()
     const scroll = this.scrollHooks?.get() ?? 0
     this.realState = this.view.state
+    let done!: () => void
+    this.realDone = new Promise<void>((r) => (done = r))
     this.view.updateState(EditorState.create({ schema, doc: docToPM(doc), plugins: this.plugins }))
     this.view.setProps({})
     this.updateDocStyle()
@@ -1110,6 +1128,8 @@ export class FolioApp {
       const real = this.realState
       this.realState = null
       this.view.updateState(real)
+      this.realDone = null
+      done()
       this.view.setProps({})
       this.updateDocStyle()
       this.view.dispatch(this.state.tr.setMeta(refsKey, true).setMeta('addToHistory', false))
@@ -1213,26 +1233,38 @@ export class FolioApp {
    * quand on le peut, sinon téléchargée sous le même nom.
    */
   async updateFile(release: ReleaseInfo, carry: (html: string) => string): Promise<SaveOutcome> {
-    if (this.saving) return { kind: 'cancelled' }
-    const docAtSave = this.saveMarks()
-    const modified = new Date().toISOString()
+    // Un enregistrement en cours (automatique, par exemple) : on le dit plutôt que de ne rien faire.
+    if (this.saving) return { kind: 'error', message: t('update.busy') }
+    while (this.realDone) await this.realDone
     this.saving = true
     this.notify()
     let outcome: SaveOutcome
+    let after: ((o: SaveOutcome) => void) | null = null
     try {
-      const doc = this.fileDoc()
-      doc.meta.modified = modified
-      doc.template = this.editingTemplate
-      doc.readOnly = this.lockedReadOnly
-      const html = await buildUpdatedFile(release, await this.fileBlock(doc), carry)
       // C'est le fichier ouvert qu'on met à jour : son nom est proposé (pas celui du titre),
       // pour que la fenêtre d'enregistrement le remplace.
-      outcome = await this.saver.save(html, false, openedFileName() ?? undefined)
+      const name = openedFileName() ?? undefined
+      // D'abord le fichier (le droit d'y écrire, ou où il est) : le navigateur ne montre ces
+      // fenêtres que juste après le clic, pas après le téléchargement.
+      const ready = await this.saver.prepare(name)
+      if (ready) outcome = ready
+      else {
+        const docAtSave = this.saveMarks()
+        const modified = new Date().toISOString()
+        const doc = this.fileDoc()
+        doc.meta.modified = modified
+        doc.template = this.editingTemplate
+        doc.readOnly = this.lockedReadOnly
+        const html = await buildUpdatedFile(release, await this.fileBlock(doc), carry)
+        outcome = await this.saver.save(html, false, name)
+        if (outcome.kind === 'conflict') outcome = (await askOverwrite(outcome.name)) ? await this.saver.save(html, true, name) : { kind: 'cancelled' }
+        after = (o) => this.afterSave(o, docAtSave, modified)
+      }
     } catch (e) {
       outcome = { kind: 'error', message: e instanceof Error ? e.message : String(e) }
     }
     this.saving = false
-    if (outcome.kind === 'saved' || outcome.kind === 'downloaded') this.afterSave(outcome, docAtSave, modified)
+    if (after && (outcome.kind === 'saved' || outcome.kind === 'downloaded')) after(outcome)
     this.notify()
     return outcome
   }
@@ -1266,6 +1298,11 @@ export class FolioApp {
 
   get savedName(): string | null {
     return this.lastSave?.name ?? null
+  }
+
+  /** Retrouve sans rien demander le fichier de ce document, s'il est déjà permis (voir Saver). */
+  reconnectQuietly(): Promise<boolean> {
+    return this.saver.reconnectQuietly()
   }
 
   get writesInPlace(): boolean {
@@ -1592,16 +1629,15 @@ export class FolioApp {
 
   /** Un fichier mémorisé contient-il encore ce document ? (même identité) */
   private fileHoldsThisDocument(text: string): boolean {
-    const block = extractDocBlock(text)
-    if (block === null) return false
-    if (block === '') return this.boot === 'blank'
-    const m = /"id"\s*:\s*"([A-Za-z0-9_-]{6,64})"/.exec(block)
-    return !!m && m[1] === this.identity.id
+    return holdsDocument(text, this.identity.id, this.identity.modified, this.boot === 'blank')
   }
 
   // --- enregistrement -----------------------------------------------------
 
   async save(): Promise<SaveOutcome | null> {
+    // Un export ou une impression de plusieurs documents montre un document temporaire :
+    // on attend le retour au vrai (l'état « modifié » se lit sur lui).
+    while (this.realDone) await this.realDone
     if (this.saving) return null
     // Fenêtre synchronisée : la principale enregistre le fichier.
     if (this.syncClient?.active) {
@@ -1615,25 +1651,13 @@ export class FolioApp {
     }
     this.saving = true
     this.notify()
-    if (this.realState) return null
     let outcome: SaveOutcome
     const docAtSave = this.saveMarks()
     const modified = new Date().toISOString()
     try {
       const html = await this.fileText(modified)
       outcome = await this.saver.save(html)
-      if (outcome.kind === 'conflict') {
-        const choice = await openDialog({
-          name: 'conflict',
-          title: t('save.conflictTitle'),
-          body: [h('p', {}, t('save.conflictBody', { name: outcome.name }))],
-          actions: [
-            { label: t('action.cancel'), value: 'cancel' },
-            { label: t('save.overwrite'), value: 'overwrite', primary: true, danger: true },
-          ],
-        }).result
-        outcome = choice === 'overwrite' ? await this.saver.save(html, true) : { kind: 'cancelled' }
-      }
+      if (outcome.kind === 'conflict') outcome = (await askOverwrite(outcome.name)) ? await this.saver.save(html, true) : { kind: 'cancelled' }
     } catch (e) {
       outcome = { kind: 'error', message: e instanceof Error ? e.message : String(e) }
     }

@@ -170,4 +170,7 @@ export const V21_DICT = {
   'protect.current': { fr: 'Mot de passe actuel (pour retirer la protection)', en: 'Current password (to remove the protection)' },
   'protect.currentNeeded': { fr: 'Saisissez le mot de passe actuel pour retirer la protection.', en: 'Type the current password to remove the protection.' },
   'protect.wrong': { fr: 'Ce n’est pas le mot de passe du document.', en: 'This is not the document’s password.' },
+  // --- mise à jour du fichier
+  'update.busy': { fr: 'un enregistrement est en cours. Réessayez dans un instant.', en: 'a save is in progress. Try again in a moment.' },
+  'update.timeout': { fr: 'le téléchargement ne répond pas. Vérifiez la connexion et réessayez.', en: 'the download is not responding. Check the connection and try again.' },
 } satisfies Record<string, Row>

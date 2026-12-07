@@ -136,6 +136,8 @@ export async function installFakeFs(context: BrowserContext | Page): Promise<voi
       files: {} as Record<string, { text: string; lastModified: number }>,
       // Comme Chrome sous Linux : le sélecteur ajoute l'extension à un nom qui l'a déjà.
       doubleExt: false,
+      // Le temps que l'on met à choisir où enregistrer (ms).
+      pickerDelay: 0,
     }
     ;(window as any).__fs = fs
     const handleFor = (first: string) => {
@@ -181,6 +183,7 @@ export async function installFakeFs(context: BrowserContext | Page): Promise<voi
     }
     ;(window as any).showSaveFilePicker = async (o: { suggestedName?: string }) => {
       fs.pickerCalls.push({ suggestedName: o?.suggestedName })
+      if (fs.pickerDelay) await new Promise((r) => setTimeout(r, fs.pickerDelay))
       if (fs.mode === 'abort') throw new DOMException('annulé', 'AbortError')
       const name = o?.suggestedName ?? 'document.html'
       return handleFor(fs.doubleExt ? name + (/\.[a-z0-9]+$/i.exec(name)?.[0] ?? '') : name)
