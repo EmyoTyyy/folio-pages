@@ -8981,12 +8981,14 @@ body.fp-shape-dragging * {
 .fp-prose [data-tagged] {
   position: relative;
 }
-/* La flèche d'un titre : dans la marge, visible au survol (toujours quand il est replié). */
+/* La flèche d'un titre : dans la marge, visible au survol (toujours quand il est replié).
+   Devant la première ligne du texte du titre (--fp-fold-dy : le décalage de cette ligne quand
+   une zone de texte ancrée au début du titre la repousse plus bas). */
 .fp-fold-toggle {
   position: absolute;
   inset-inline-start: -1.45rem;
   top: 0.2em;
-  top: calc(0.5lh - 0.55rem);
+  top: calc(0.5lh - 0.55rem + var(--fp-fold-dy, 0px));
   display: inline-flex;
   align-items: center;
   justify-content: center;

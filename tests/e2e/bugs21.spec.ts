@@ -151,3 +151,46 @@ test('zone de texte insérée dans un titre : son texte au style Normal, et pas 
   await expect(toggle).toHaveCSS('opacity', '1')
   errors.check()
 })
+
+test('zone de texte au début d’un titre qui repousse son texte : la flèche est devant la première ligne du titre, pas à côté du texte de la zone', async ({ page }, info) => {
+  const errors = watchErrors(page)
+  const box = { type: 'shape', shape: 'textBox', id: 's1', x: 135, y: 0, width: 200, height: 80, wrap: 'square', line: 'text', lineWidth: 0.75, blocks: ['Note de la zone'] }
+  const doc = {
+    format: 'folio/doc',
+    version: 1,
+    meta: { title: 'Z', lang: 'fr' },
+    blocks: [
+      { type: 'heading', level: 1, content: [box, { type: 'field', name: 'time' }, 'ChapitreUnTrèsLongMotQuiRepousse le texte du titre'] },
+      'Le texte du chapitre.',
+      { type: 'heading', level: 1, text: 'Titre simple' },
+      'Encore du texte.',
+      { type: 'heading', level: 2, text: 'Sous-titre' },
+      'Et la fin.',
+    ],
+  }
+  await openEditor(page, makeFile(info, 'titre-zone-debut.html', doc).url)
+  // Au survol des titres, chaque flèche a le milieu de la première ligne de texte de son titre.
+  const measure = () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll('.fp-prose > :is(h1, h2)')).map((h) => {
+        const t = h.querySelector('.fp-fold-toggle')!.getBoundingClientRect()
+        const tn = document.createTreeWalker(h, NodeFilter.SHOW_TEXT, { acceptNode: (x) => (x.parentElement?.closest('.fp-shape') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) }).nextNode()!
+        const r = document.createRange()
+        r.setStart(tn, 0)
+        r.setEnd(tn, 1)
+        const line = r.getClientRects()[0]
+        const zone = h.querySelector('.fp-shape__text p')?.getBoundingClientRect()
+        return { toggle: t.top + t.height / 2, line: (line.top + line.bottom) / 2, zone: zone ? zone.top + zone.height / 2 : null }
+      }),
+    )
+  await expect.poll(async () => (await measure()).map((m) => Math.abs(m.toggle - m.line) < 3)).toEqual([true, true, true])
+  const [first] = await measure()
+  // Le cas du titre à zone : son texte est bien repoussé, et la flèche n'est plus à la hauteur du texte de la zone.
+  expect(first.line - first.zone!).toBeGreaterThan(15)
+  expect(Math.abs(first.toggle - first.zone!)).toBeGreaterThan(15)
+  // La flèche replie toujours le titre.
+  await editor(page).locator('h1').first().hover({ position: { x: 600, y: 5 } })
+  await editor(page).locator('h1').first().locator('.fp-fold-toggle').click()
+  await expect(editor(page).getByText('Le texte du chapitre.')).toBeHidden()
+  errors.check()
+})

@@ -122,6 +122,33 @@ export function textOnly(tr: Transaction): boolean {
   })
 }
 
+/** Une zone de texte ancrée au début d'un titre peut repousser son texte d'une ligne : la flèche
+ *  descend alors devant la première ligne du texte (sinon elle semble appartenir à la zone). */
+function placeFoldToggles(root: HTMLElement): void {
+  for (const t of root.querySelectorAll<HTMLElement>(':scope > :is(h1, h2, h3, h4, h5, h6) > .fp-fold-toggle')) {
+    const h = t.parentElement!
+    let dy = 0
+    if (h.querySelector(':scope > .fp-shape')) {
+      const text = document.createTreeWalker(h, NodeFilter.SHOW_TEXT, {
+        acceptNode: (x) => (x.textContent && !x.parentElement?.closest('.fp-shape, .fp-fold-toggle, .fp-tagchip') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+      }).nextNode()
+      if (text) {
+        const r = document.createRange()
+        r.setStart(text, 0)
+        r.setEnd(text, 1)
+        const line = r.getClientRects()[0]
+        const box = h.getBoundingClientRect()
+        const scale = h.offsetHeight ? box.height / h.offsetHeight : 1
+        // La première ligne d'un titre seul : celle de son haut ; on ne garde que ce qui dépasse.
+        const lh = parseFloat(getComputedStyle(h).lineHeight) || h.offsetHeight
+        if (line) dy = Math.max(0, Math.round(((line.top + line.bottom) / 2 - box.top) / scale - lh / 2))
+      }
+    }
+    const v = dy > 1 ? `${dy}px` : ''
+    if (t.style.getPropertyValue('--fp-fold-dy') !== v) t.style.setProperty('--fp-fold-dy', v)
+  }
+}
+
 function foldToggle(folded: boolean): HTMLElement {
   const b = document.createElement('span')
   b.className = 'fp-fold-toggle' + (folded ? ' is-folded' : '')
@@ -147,6 +174,27 @@ export function displayPlugin(labels: () => { fold: string; unfold: string }): P
         if (!meta && !outlineChanged && textOnly(tr)) return { revealed, decos: prev.decos.map(tr.mapping, tr.doc) }
         return { revealed, decos: build(state, revealed) }
       },
+    },
+    view: (view) => {
+      let frame = 0
+      const run = () => {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => placeFoldToggles(view.dom))
+      }
+      run()
+      // Les lignes changent aussi quand les polices arrivent ou que la largeur change.
+      void document.fonts?.ready.then(run)
+      const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(run) : null
+      resized?.observe(view.dom)
+      return {
+        update: (v, prev) => {
+          if (v.state.doc !== prev.doc || displayKey.getState(v.state) !== displayKey.getState(prev)) run()
+        },
+        destroy: () => {
+          cancelAnimationFrame(frame)
+          resized?.disconnect()
+        },
+      }
     },
     props: {
       decorations: (state) => displayKey.getState(state)?.decos ?? null,

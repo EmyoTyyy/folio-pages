@@ -64,6 +64,8 @@ test('un modèle ouvre un nouveau document ; « Modifier le modèle » le garde 
   const errs = watchErrors(page)
   await openEditor(page, makeFile(info, 'cr.html', DOC).url)
   await fileMenu(page, 'save-template')
+  // L'écriture se termine après le clic : on l'attend.
+  await expect.poll(async () => (await fsState(page)).writes.length).toBeGreaterThan(0)
   const fs = await fsState(page)
   const html = fs.writes[0].text
   expect(fs.pickerCalls[0].suggestedName).toBe('cr (modèle).html')
@@ -108,6 +110,7 @@ test('copie en lecture seule : lecture, rien ne se modifie ; « Modifier une cop
   const errs = watchErrors(page)
   await openEditor(page, makeFile(info, 'cr.html', DOC).url)
   await fileMenu(page, 'save-readonly')
+  await expect.poll(async () => (await fsState(page)).writes.length).toBeGreaterThan(0)
   const html = (await fsState(page)).writes[0].text
   expect(docOfFile(html).readOnly).toBe(true)
   const ro = writeFile(info, 'lecture.html', html)

@@ -5,6 +5,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { blocks, caretAfter, caretToEnd, docJson, editor, makeFile, mod, openEditor, rb, selectText, tab, watchErrors, watchNetwork } from './helpers'
 
+// Le ruban reste affiché : un saut de page fait défiler le document, ce qui le replie sinon.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    if (!localStorage.getItem('folio-pages:settings')) localStorage.setItem('folio-pages:settings', JSON.stringify({ ribbonAutoHide: false }))
+  })
+})
+
 const doc = (b: unknown[], extra: Record<string, unknown> = {}) => ({ format: 'folio/doc', version: 1, meta: { title: 'Essai' }, blocks: b, ...extra })
 
 async function open(page: Page, info: import('@playwright/test').TestInfo, b: unknown[], extra: Record<string, unknown> = {}) {

@@ -1,4 +1,14 @@
 {
+  "0.21.1": {
+    "fr": [
+      "Corrigé : quand une zone de texte placée au début d’un titre repousse le texte du titre plus bas, la flèche de repli se met devant la première ligne du titre, et non plus à côté du texte de la zone (elle semblait replier la zone).",
+      "Corrigé : dans le volet des documents, un glisser commencé juste après un autre n’est plus perdu."
+    ],
+    "en": [
+      "Fixed: when a text box placed at the start of a heading pushes the heading’s text down, the fold arrow now sits in front of the heading’s first line, no longer next to the text box’s text (it looked as if it folded the box).",
+      "Fixed: in the documents pane, a drag started right after another one is no longer lost."
+    ]
+  },
   "0.21.0": {
     "fr": [
       "Tableaux : Disposition → Formule calcule dans une cellule (SUM(ABOVE), AVERAGE(LEFT), B2*C2…), avec un format de nombre, et se met à jour quand les nombres changent ; double-clic pour la modifier. Insertion → Tableau → Convertir le texte en tableau, et Disposition → Convertir en texte.",

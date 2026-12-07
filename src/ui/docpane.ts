@@ -40,6 +40,9 @@ export class DocsPane {
   private collapsed = new Set<string>()
   private collapsedFor = ''
   private dragRef: string | null = null
+  /** Bouton enfoncé sur une ligne : pas de nouveau dessin avant qu'il soit relâché (un glisser
+   *  qui commence partirait d'une ligne remplacée et serait perdu). */
+  private pressing = false
   /** Le bouton d'ajout sous le pointeur (ou qui a le focus) : l'arbre redessiné garde le trait « ici ». */
   private pointing: HTMLElement | null = null
   private drop: Drop | null = null
@@ -89,6 +92,20 @@ export class DocsPane {
       if ((e.target as HTMLElement).closest('.fp-tree__row, input')) return
       e.preventDefault()
       this.menu(null, pointAnchor(e))
+    })
+    this.tree.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !(e.target as HTMLElement).closest('.fp-tree__row')) return
+      this.pressing = true
+      const release = () => {
+        window.removeEventListener('mouseup', release, true)
+        window.removeEventListener('dragstart', release, true)
+        if (!this.pressing) return
+        this.pressing = false
+        // Après le clic (qui doit trouver sa ligne encore en place).
+        setTimeout(() => this.render(), 0)
+      }
+      window.addEventListener('mouseup', release, true)
+      window.addEventListener('dragstart', release, true)
     })
     this.tree.addEventListener('dragover', (e) => this.dragOver(e))
     this.tree.addEventListener('dragleave', (e) => {
@@ -256,7 +273,7 @@ export class DocsPane {
       this.el.hidden = !want
       window.dispatchEvent(new Event('resize'))
     }
-    if (this.el.hidden || this.dragRef) return
+    if (this.el.hidden || this.dragRef || this.pressing) return
     const rows = this.rows()
     const reading = this.app.reading
     const sig = JSON.stringify([rows.map((r) => [r.node, r.depth]), this.selected, this.renaming, reading, [...this.collapsed]])

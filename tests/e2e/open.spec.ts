@@ -192,6 +192,8 @@ test('un modèle ouvert par Ctrl+O devient un nouveau document', async ({ page }
   await openEditor(page, makeFile(info, 'courant.html', JSON.parse(doc('courant-0001', 'Courant', 'Texte courant.'))).url)
   await putFile(page, 'modele.html', folioFile(doc('modele-0001', 'Facture', 'Montant :', { template: true })))
   await page.keyboard.press(`${mod}+o`)
+  // L'ouverture se termine après la touche : on attend le texte du modèle.
+  await expect(editor(page)).toContainText('Montant :')
   const d = await docJson(page)
   expect(d.id).not.toBe('modele-0001')
   expect(d.blocks[0].content[0].text).toBe('Montant :')
