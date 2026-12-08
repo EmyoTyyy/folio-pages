@@ -520,7 +520,9 @@ export class FolioApp {
   run(cmd: Command, focus = true): boolean {
     if (this.reading) return false
     const v = this.alt ?? this.view
-    const ok = cmd(v.state, (tr) => v.dispatch(tr), v)
+    // Une commande (ruban, menu, fenêtre) est une étape d'annulation à elle seule : jamais
+    // fondue avec la précédente, même faite moins d'une demi-seconde après.
+    const ok = cmd(v.state, (tr) => v.dispatch(closeHistory(tr)), v)
     if (focus) v.focus()
     return ok
   }

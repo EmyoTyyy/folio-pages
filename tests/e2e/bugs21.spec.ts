@@ -112,9 +112,11 @@ test('Insertion → Icônes : la couleur s’ouvre dans une palette flottante, l
   await expect(dlg.locator('.fp-icons__swatch')).not.toHaveAttribute('style', /^$/)
 })
 
-test('zone de texte insérée dans un titre : son texte au style Normal, et pas de flèche de repli au survol de la zone', async ({ page }, info) => {
+test('zone de texte insérée dans un titre : son texte au style Normal, et le titre n’a pas de flèche de repli (elle semblait replier la zone)', async ({ page }, info) => {
   const errors = watchErrors(page)
   await openEditor(page, makeFile(info, 'titre-zone.html', { format: 'folio/doc', version: 1, meta: { title: 'Z', lang: 'fr' }, blocks: [{ type: 'heading', text: 'Chapitre 11' }, 'Le texte du chapitre.', 'Encore du texte.'] }).url)
+  // Avant : un titre ordinaire a sa flèche.
+  await expect(editor(page).locator('h1 .fp-fold-toggle')).toHaveCount(1)
   await editor(page).locator('h1').click()
   await tab(page, 'insert')
   await page.locator('.fp-ribbon [data-cmd="insert-textbox"]').first().click()
@@ -133,64 +135,37 @@ test('zone de texte insérée dans un titre : son texte au style Normal, et pas 
   })
   expect(boxSize).toBe(paraSize)
   expect(Number(boxWeight)).toBeLessThan(600)
-  // Survol de la zone : pas de flèche ; survol du titre : la flèche.
-  const toggle = editor(page).locator('h1 .fp-fold-toggle')
-  await editor(page).locator('h1 .fp-shape__box').hover()
-  await expect(toggle).toHaveCSS('opacity', '0')
-  // Sur le texte du titre (pas sur la zone, qui peut le recouvrir en partie).
-  const at = await page.evaluate(() => {
-    const h = document.querySelector('.fp-prose h1')!
-    const tn = document.createTreeWalker(h, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest('.fp-shape') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) }).nextNode()!
-    const r = document.createRange()
-    r.setStart(tn, 0)
-    r.setEnd(tn, 1)
-    const b = r.getBoundingClientRect()
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2 }
-  })
-  await page.mouse.move(at.x, at.y)
-  await expect(toggle).toHaveCSS('opacity', '1')
+  // Plus de flèche : ni au survol de la zone, ni à celui du titre.
+  await expect(editor(page).locator('h1 .fp-fold-toggle')).toHaveCount(0)
   errors.check()
 })
 
-test('zone de texte au début d’un titre qui repousse son texte : la flèche est devant la première ligne du titre, pas à côté du texte de la zone', async ({ page }, info) => {
+test('titre qui porte une zone de texte : pas de flèche ; « Replier tous les titres » le laisse ; déjà replié, la flèche permet de le déplier', async ({ page }, info) => {
   const errors = watchErrors(page)
   const box = { type: 'shape', shape: 'textBox', id: 's1', x: 135, y: 0, width: 200, height: 80, wrap: 'square', line: 'text', lineWidth: 0.75, blocks: ['Note de la zone'] }
-  const doc = {
-    format: 'folio/doc',
-    version: 1,
-    meta: { title: 'Z', lang: 'fr' },
-    blocks: [
-      { type: 'heading', level: 1, content: [box, { type: 'field', name: 'time' }, 'ChapitreUnTrèsLongMotQuiRepousse le texte du titre'] },
-      'Le texte du chapitre.',
-      { type: 'heading', level: 1, text: 'Titre simple' },
-      'Encore du texte.',
-      { type: 'heading', level: 2, text: 'Sous-titre' },
-      'Et la fin.',
-    ],
-  }
-  await openEditor(page, makeFile(info, 'titre-zone-debut.html', doc).url)
-  // Au survol des titres, chaque flèche a le milieu de la première ligne de texte de son titre.
-  const measure = () =>
-    page.evaluate(() =>
-      Array.from(document.querySelectorAll('.fp-prose > :is(h1, h2)')).map((h) => {
-        const t = h.querySelector('.fp-fold-toggle')!.getBoundingClientRect()
-        const tn = document.createTreeWalker(h, NodeFilter.SHOW_TEXT, { acceptNode: (x) => (x.parentElement?.closest('.fp-shape') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) }).nextNode()!
-        const r = document.createRange()
-        r.setStart(tn, 0)
-        r.setEnd(tn, 1)
-        const line = r.getClientRects()[0]
-        const zone = h.querySelector('.fp-shape__text p')?.getBoundingClientRect()
-        return { toggle: t.top + t.height / 2, line: (line.top + line.bottom) / 2, zone: zone ? zone.top + zone.height / 2 : null }
-      }),
-    )
-  await expect.poll(async () => (await measure()).map((m) => Math.abs(m.toggle - m.line) < 3)).toEqual([true, true, true])
-  const [first] = await measure()
-  // Le cas du titre à zone : son texte est bien repoussé, et la flèche n'est plus à la hauteur du texte de la zone.
-  expect(first.line - first.zone!).toBeGreaterThan(15)
-  expect(Math.abs(first.toggle - first.zone!)).toBeGreaterThan(15)
-  // La flèche replie toujours le titre.
-  await editor(page).locator('h1').first().hover({ position: { x: 600, y: 5 } })
-  await editor(page).locator('h1').first().locator('.fp-fold-toggle').click()
+  const blocks = (folded: boolean) => [
+    { type: 'heading', level: 1, ...(folded ? { folded: true } : {}), content: [box, 'Arcanes de la création'] },
+    'Le texte du chapitre.',
+    { type: 'heading', level: 1, text: 'Titre simple' },
+    'Encore du texte.',
+  ]
+  await openEditor(page, makeFile(info, 'titre-zone-debut.html', { format: 'folio/doc', version: 1, meta: { title: 'Z', lang: 'fr' }, blocks: blocks(false) }).url)
+  const heads = editor(page).locator('h1')
+  await expect(heads.nth(0).locator('.fp-fold-toggle')).toHaveCount(0)
+  await expect(heads.nth(1).locator('.fp-fold-toggle')).toHaveCount(1)
+  // Replier tous les titres : le titre simple seulement.
+  await tab(page, 'view')
+  await page.locator('.fp-ribbon [data-cmd="variant"]').first().click()
+  await page.locator('[data-popover] [data-fold-all="fold"]').click()
+  await expect(editor(page).getByText('Encore du texte.')).toBeHidden()
+  await expect(editor(page).getByText('Le texte du chapitre.')).toBeVisible()
+  // Un fichier où ce titre était déjà replié : la flèche est là pour le déplier, puis disparaît.
+  await openEditor(page, makeFile(info, 'titre-zone-replie.html', { format: 'folio/doc', version: 1, meta: { title: 'Z', lang: 'fr' }, blocks: blocks(true) }).url)
   await expect(editor(page).getByText('Le texte du chapitre.')).toBeHidden()
+  const toggle = heads.nth(0).locator('.fp-fold-toggle')
+  await expect(toggle).toHaveCount(1)
+  await toggle.click()
+  await expect(editor(page).getByText('Le texte du chapitre.')).toBeVisible()
+  await expect(toggle).toHaveCount(0)
   errors.check()
 })

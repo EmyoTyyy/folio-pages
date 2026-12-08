@@ -138,6 +138,8 @@ export async function installFakeFs(context: BrowserContext | Page): Promise<voi
       doubleExt: false,
       // Le temps que l'on met à choisir où enregistrer (ms).
       pickerDelay: 0,
+      // Comme Opera : on demande si l'accès est permis, le navigateur ne répond jamais.
+      silentPermission: false,
     }
     ;(window as any).__fs = fs
     const handleFor = (first: string) => {
@@ -155,6 +157,7 @@ export async function installFakeFs(context: BrowserContext | Page): Promise<voi
           return new File([f.text], name, { lastModified: f.lastModified })
         },
         async queryPermission() {
+          if (fs.silentPermission) await new Promise(() => {})
           return fs.permission
         },
         async requestPermission() {

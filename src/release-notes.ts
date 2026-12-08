@@ -4,16 +4,16 @@
 // ces notes (scripts/changelog.ts).
 
 export const RELEASE_NOTES: Record<string, { fr: string[]; en: string[] }> = {
-  '0.21.2': {
+  '0.21.3': {
     fr: [
-      'Corrigé : dans un fichier à plusieurs documents, un enregistrement (automatique ou Ctrl+S) pendant un export ou une impression restait bloqué sur « Enregistrement… », et plus rien ne s’enregistrait ni ne se mettait à jour. Il attend maintenant la fin de l’export.',
-      'Mise à jour du fichier : le fichier est choisi (ou l’accès demandé) avant le téléchargement, que le navigateur refusait parfois ; un fichier modifié ailleurs entre-temps est signalé, comme un enregistrement en cours ou un accès refusé ; un téléchargement qui ne répond plus s’arrête avec un message.',
-      'Enregistrement : une autre copie du même document (téléchargée, déplacée) n’est plus réécrite à la place du fichier ouvert. Si le navigateur permet déjà d’écrire dans le fichier, l’enregistrement automatique reprend dès l’ouverture.',
+      'Corrigé (Opera) : l’enregistrement et la mise à jour restaient sur « Enregistrement… », parce qu’Opera ne répond jamais quand on lui demande l’accès à un fichier enregistré lors d’une session précédente. Sans réponse en quelques secondes, Folio Pages demande maintenant où enregistrer ; une écriture qui ne répond pas s’arrête avec un message.',
+      'Un titre qui contient une zone de texte n’a plus de flèche de repli : elle semblait replier la zone, et repliait toute la suite du document. « Replier tous les titres » le laisse aussi ouvert.',
+      'Chaque commande du ruban, d’un menu ou d’une fenêtre s’annule à part (deux commandes rapprochées ne s’annulaient plus qu’ensemble), et après une fenêtre dont le bouton a disparu, le curseur revient dans le document.',
     ],
     en: [
-      'Fixed: in a file with several documents, a save (automatic or Ctrl+S) during an export or a print stayed stuck on “Saving…”, and nothing could be saved or updated afterwards. It now waits for the export to finish.',
-      'File update: the file is chosen (or access requested) before the download, which the browser sometimes refused; a file changed elsewhere in the meantime is reported, as is a save in progress or a refused access; a download that stops responding ends with a message.',
-      'Saving: another copy of the same document (downloaded, moved) is no longer overwritten instead of the open file. If the browser already allows writing to the file, autosave resumes as soon as it opens.',
+      'Fixed (Opera): saving and updating stayed on “Saving…”, because Opera never answers when asked for access to a file saved in an earlier session. With no answer within a few seconds, Folio Pages now asks where to save; a write that does not respond ends with a message.',
+      'A heading that contains a text box no longer has a fold arrow: it looked as if it folded the box, and it folded the whole rest of the document. “Collapse all headings” leaves it open too.',
+      'Each command from the ribbon, a menu or a dialog is undone on its own (two commands close together could only be undone together), and after a dialog whose button has gone, the cursor returns to the document.',
     ],
   },
 }

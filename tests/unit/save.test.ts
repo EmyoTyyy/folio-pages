@@ -13,7 +13,7 @@ vi.mock('../../src/file/idb', () => ({
   idbDelete: async (_s: string, key: string) => void stored.delete(key),
 }))
 
-const { holdsDocument, Saver } = await import('../../src/file/save')
+const { BROWSER_WAIT, holdsDocument, Saver } = await import('../../src/file/save')
 
 const file = (doc: unknown) => `<!doctype html><html><head><meta name="generator" content="folio-pages 0.21.1" /></head><body><script type="application/folio+json" id="folio-doc">\n${JSON.stringify(doc)}\n</script></body></html>`
 const DOC = (modified: string) => ({ format: 'folio/doc', version: 1, id: 'cours-000001', meta: { title: 'Cours', modified }, blocks: ['Texte'] })
@@ -147,5 +147,44 @@ describe('Saver', () => {
       throw new DOMException('fermée', 'AbortError')
     }
     expect(await s2.prepare()).toEqual({ kind: 'cancelled' })
+  })
+
+  describe('un navigateur qui ne répond pas (Opera : accès à un fichier mémorisé)', () => {
+    const waits = { ...BROWSER_WAIT }
+    beforeEach(() => Object.assign(BROWSER_WAIT, { query: 30, request: 60, file: 30, write: 60 }))
+    afterEach(() => Object.assign(BROWSER_WAIT, waits))
+    const never = () => new Promise<never>(() => {})
+
+    it('le fichier mémorisé est laissé de côté : la fenêtre « Enregistrer sous » s’ouvre, l’enregistrement se termine', async () => {
+      const h = fakeHandle('Cours_Français.html', file(DOC(MOD)), 'prompt')
+      h.queryPermission = never
+      h.requestPermission = never
+      stored.set('cours-000001', { docId: 'cours-000001', handle: h, name: h.name })
+      const s = saver()
+      expect(await s.reconnectQuietly()).toBe(false)
+      expect(await s.save('<html>v2</html>', false, 'Cours_Français.html')).toEqual({ kind: 'saved', name: 'Cours.html' })
+      expect(picks).toEqual(['Cours_Français.html'])
+      expect(picked.writes).toEqual(['<html>v2</html>'])
+      // Mise à jour : même chose, avant le téléchargement.
+      const s2 = saver()
+      expect(await s2.prepare('Cours_Français.html')).toBeNull()
+      expect(picks).toHaveLength(2)
+    })
+
+    it('le fichier choisi dans la session, sans réponse sur l’accès : on y écrit quand même, puis sans redemander', async () => {
+      picked.queryPermission = never
+      const s = saver()
+      expect((await s.save('<html>1</html>')).kind).toBe('saved')
+      expect((await s.save('<html>2</html>')).kind).toBe('saved')
+      expect((await s.save('<html>3</html>')).kind).toBe('saved')
+      expect(picked.writes).toEqual(['<html>1</html>', '<html>2</html>', '<html>3</html>'])
+      expect(picks).toHaveLength(1)
+    })
+
+    it('une écriture qui ne répond pas : une erreur, pas une attente sans fin', async () => {
+      picked.createWritable = never
+      const out = await saver().save('<html>x</html>')
+      expect(out.kind).toBe('error')
+    })
   })
 })

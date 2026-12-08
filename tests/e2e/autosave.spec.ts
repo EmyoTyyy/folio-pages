@@ -79,6 +79,24 @@ test('fichier à plusieurs documents : un enregistrement automatique pendant un 
   errors.check()
 })
 
+test('navigateur qui ne répond pas sur l’accès au fichier (Opera) : Ctrl+S et l’enregistrement automatique se terminent quand même', async ({ page }, info) => {
+  test.setTimeout(60_000)
+  const errors = watchErrors(page)
+  await openEditor(page, makeFile(info, 'Cours.html', FILE).url)
+  await page.evaluate(() => ((window as any).__fs.silentPermission = true))
+  await firstSave(page)
+  await expect(status(page)).toHaveAttribute('data-state', 'saved')
+  await caretToEnd(page)
+  await page.keyboard.type(' Ajout.')
+  await expect.poll(() => writes(page), { timeout: 12_000 }).toBe(2)
+  await expect(status(page)).toHaveAttribute('data-state', 'saved')
+  await caretToEnd(page)
+  await page.keyboard.type(' Encore.')
+  await expect.poll(() => writes(page), { timeout: 12_000 }).toBe(3)
+  expect((await fsState(page)).pickerCalls).toHaveLength(1)
+  errors.check()
+})
+
 // --- la mise à jour du fichier ---------------------------------------------------------
 
 const KEY_FILE = process.env.FOLIO_RELEASE_KEY ?? join(homedir(), '.folio-pages', 'release-key.json')

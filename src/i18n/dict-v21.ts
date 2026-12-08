@@ -172,5 +172,6 @@ export const V21_DICT = {
   'protect.wrong': { fr: 'Ce n’est pas le mot de passe du document.', en: 'This is not the document’s password.' },
   // --- mise à jour du fichier
   'update.busy': { fr: 'un enregistrement est en cours. Réessayez dans un instant.', en: 'a save is in progress. Try again in a moment.' },
+  'save.noAnswer': { fr: 'le navigateur ne répond pas pour écrire le fichier', en: 'the browser is not responding to write the file' },
   'update.timeout': { fr: 'le téléchargement ne répond pas. Vérifiez la connexion et réessayez.', en: 'the download is not responding. Check the connection and try again.' },
 } satisfies Record<string, Row>

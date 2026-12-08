@@ -59,8 +59,11 @@ function start(init: AppInit): FolioApp {
   // Une fenêtre fermée rend le focus à l'éditeur par sa vue (curseur remis aussitôt), sinon à l'élément.
   setFocusBack((el) => {
     const view = el === app.view.dom ? app.view : app.alt && el === app.alt.dom ? app.alt : null
-    if (view) view.focus()
-    else el.focus({ preventScroll: true })
+    if (view) return view.focus()
+    el.focus({ preventScroll: true })
+    // Le bouton a disparu entre-temps (l'onglet Tableau s'en va avec le tableau converti, par
+    // exemple) : le focus revient au document, pour que Ctrl+Z et la frappe y arrivent.
+    if (document.activeElement !== el) app.focus()
   })
   const summary = reportSummary(init.report)
   if (summary) toast(summary, { kind: 'warning', action: { label: t('action.details'), run: () => reportDialog(app) } })

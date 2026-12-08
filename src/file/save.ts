@@ -10,6 +10,39 @@
 
 import { idbDelete, idbGet, idbPut, STORES } from './idb'
 import { extractDocBlock } from './shell'
+import { t } from '../i18n/i18n'
+
+/**
+ * Délais d'attente du navigateur (ms). Opera ne répond jamais quand on demande l'accès à un
+ * fichier mémorisé d'une session précédente (ni même s'il est permis) : sans délai,
+ * l'enregistrement resterait sur « Enregistrement… » pour toujours.
+ */
+export const BROWSER_WAIT = { query: 3000, request: 30_000, file: 8000, write: 60_000 }
+const NO_ANSWER = Symbol('pas de réponse')
+
+/** La réponse du navigateur, ou NO_ANSWER s'il ne répond pas dans le délai. */
+function within<T>(p: Promise<T>, ms: number): Promise<T | typeof NO_ANSWER> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(NO_ANSWER), ms)
+    p.then(
+      (v) => {
+        clearTimeout(timer)
+        resolve(v)
+      },
+      (e) => {
+        clearTimeout(timer)
+        reject(e)
+      },
+    )
+  })
+}
+
+/** Comme within, mais une absence de réponse devient une erreur (écriture sur le disque). */
+async function answered<T>(p: Promise<T>, ms: number): Promise<T> {
+  const r = await within(p, ms)
+  if (r === NO_ANSWER) throw new Error(t('save.noAnswer'))
+  return r
+}
 
 interface Writable {
   write(data: Blob): Promise<void>
@@ -152,6 +185,10 @@ export class Saver {
   private reconnectTried = false
   /** Fichier choisi par prepare(), pas encore écrit. */
   private picked: { handle: FsHandle; suggested: string } | null = null
+  /** Le fichier vient d'une session précédente (mémorisé), pas de la fenêtre « Enregistrer sous ». */
+  private remembered = false
+  /** Fichier choisi dont le navigateur ne dit pas s'il est permis : on y écrit sans redemander. */
+  private trusted: FsHandle | null = null
 
   constructor(private opts: SaverOptions) {}
 
@@ -181,6 +218,7 @@ export class Saver {
     this.handle = null
     this.stamp = null
     this.picked = null
+    this.remembered = false
   }
 
   /**
@@ -196,7 +234,7 @@ export class Saver {
         this.reconnectTried = true
         await this.reconnect()
       }
-      if (this.handle) return (await this.permitted(this.handle)) ? null : { kind: 'denied' }
+      if (this.handle) return (await this.permitted(this.handle, this.remembered)) ? null : { kind: 'denied' }
       const suggested = name ?? this.opts.suggestedName()
       const handle = await this.pickFile(pick, suggested)
       if (!handle) return { kind: 'cancelled' }
@@ -233,7 +271,7 @@ export class Saver {
         return await this.writeNew(handle, html, suggested)
       }
       const handle = this.handle
-      if (!(await this.permitted(handle))) return { kind: 'denied' }
+      if (!(await this.permitted(handle, this.remembered))) return { kind: 'denied' }
       if (!force && this.stamp && (await this.changedOnDisk(handle))) return { kind: 'conflict', name: handle.name }
       await this.write(handle, html)
       void this.persist(handle)
@@ -266,6 +304,7 @@ export class Saver {
       this.stamp = await readStamp(handle)
     }
     this.handle = handle
+    this.remembered = false
     void this.persist(handle)
     return { kind: 'saved', name: handle.name }
   }
@@ -273,10 +312,10 @@ export class Saver {
   private async write(handle: FsHandle, html: string): Promise<void> {
     // Laisser l'interface se rafraîchir avant l'écriture sur le disque.
     await new Promise((r) => setTimeout(r, 0))
-    const w = await handle.createWritable()
+    const w = await answered(handle.createWritable(), BROWSER_WAIT.write)
     try {
-      await w.write(new Blob([html], { type: 'text/html' }))
-      await w.close()
+      await answered(w.write(new Blob([html], { type: 'text/html' })), BROWSER_WAIT.write)
+      await answered(w.close(), BROWSER_WAIT.write)
     } catch (e) {
       try {
         await w.abort?.()
@@ -294,11 +333,22 @@ export class Saver {
     return now.lastModified !== this.stamp.lastModified || now.size !== this.stamp.size
   }
 
-  private async permitted(handle: FsHandle): Promise<boolean> {
-    if (!handle.queryPermission) return true
-    if ((await handle.queryPermission({ mode: 'readwrite' })) === 'granted') return true
+  /**
+   * Peut-on écrire dans ce fichier (en le demandant au besoin) ? Un navigateur qui ne répond
+   * pas : un fichier mémorisé est laissé de côté (on demandera où enregistrer) ; un fichier
+   * choisi dans cette session est essayé tel quel (l'écriture dira s'il est refusé).
+   */
+  private async permitted(handle: FsHandle, remembered: boolean): Promise<boolean> {
+    if (!handle.queryPermission || this.trusted === handle) return true
+    const q = await within(handle.queryPermission({ mode: 'readwrite' }), BROWSER_WAIT.query)
+    if (q === 'granted') return true
+    if (q === NO_ANSWER) {
+      if (remembered) return false
+      this.trusted = handle
+      return true
+    }
     if (!handle.requestPermission) return false
-    return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted'
+    return (await within(handle.requestPermission({ mode: 'readwrite' }), BROWSER_WAIT.request)) === 'granted'
   }
 
   /**
@@ -311,10 +361,11 @@ export class Saver {
     const handle = stored?.handle
     if (!handle || typeof handle.getFile !== 'function' || typeof handle.queryPermission !== 'function') return false
     try {
-      if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return false
-      const file = await handle.getFile()
-      if (this.handle || !this.opts.belongs(await file.text())) return false
+      if ((await within(handle.queryPermission({ mode: 'readwrite' }), BROWSER_WAIT.query)) !== 'granted') return false
+      const file = await within(handle.getFile(), BROWSER_WAIT.file)
+      if (file === NO_ANSWER || this.handle || !this.opts.belongs(await file.text())) return false
       this.handle = handle
+      this.remembered = true
       this.stamp = { lastModified: file.lastModified, size: file.size }
       this.reconnectTried = true
       return true
@@ -328,13 +379,15 @@ export class Saver {
     const stored = await idbGet<StoredHandle>(STORES.handles, this.opts.docId())
     if (!stored || !stored.handle || typeof stored.handle.getFile !== 'function') return
     try {
-      if (!(await this.permitted(stored.handle))) return
-      const file = await stored.handle.getFile()
+      if (!(await this.permitted(stored.handle, true))) return
+      const file = await within(stored.handle.getFile(), BROWSER_WAIT.file)
+      if (file === NO_ANSWER) return
       if (!this.opts.belongs(await file.text())) {
         await idbDelete(STORES.handles, this.opts.docId())
         return
       }
       this.handle = stored.handle
+      this.remembered = true
       this.stamp = { lastModified: file.lastModified, size: file.size }
     } catch {
       /* fichier déplacé ou supprimé : on redemandera où enregistrer */
@@ -349,7 +402,8 @@ export class Saver {
 
 async function readStamp(handle: FsHandle): Promise<Stamp | null> {
   try {
-    const f = await handle.getFile()
+    const f = await within(handle.getFile(), BROWSER_WAIT.file)
+    if (f === NO_ANSWER) return null
     return { lastModified: f.lastModified, size: f.size }
   } catch {
     return null

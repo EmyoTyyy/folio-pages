@@ -40,6 +40,18 @@ const variantOf = (doc: PMNode): Variant | null => activeVariant(doc.attrs.varia
 /** Libellé des étiquettes, pour la marge : « corrigé · priorité : 2 ». */
 export const tagLabel = (tags: Tags): string => Object.entries(tags).map(([k, v]) => (v === true ? k : `${k} : ${v}`)).join(' · ')
 
+/** Une zone de texte ou une forme posée dans le titre : sa flèche semblerait replier la zone, pas la partie. */
+function holdsShape(heading: PMNode): boolean {
+  let found = false
+  heading.forEach((c) => {
+    if (c.type === n.shape) found = true
+  })
+  return found
+}
+
+/** Le titre se replie-t-il (une partie, et pas de zone de texte posée dedans) ? */
+const foldable = (doc: PMNode, index: number): boolean => hasSection(doc, index) && !holdsShape(doc.child(index))
+
 /** Le titre a-t-il une partie (au moins un bloc avant le titre suivant de même niveau ou plus haut) ? */
 function hasSection(doc: PMNode, index: number): boolean {
   const next = index + 1 < doc.childCount ? doc.child(index + 1) : null
@@ -62,6 +74,8 @@ function build(state: EditorState, revealed: number[]): DecorationSet {
       }
       if (!heading || !hasSection(doc, i)) return
       const folded = !!node.attrs.folded
+      // Un titre qui porte une zone de texte n'a pas de flèche (sauf s'il est déjà replié : pour le déplier).
+      if (!folded && holdsShape(node)) return
       decos.push(
         Decoration.widget(pos + 1, () => foldToggle(folded), { side: -1, ignoreSelection: true, key: `fold-${folded}` }),
       )
@@ -113,12 +127,17 @@ export function textOnly(tr: Transaction): boolean {
     if (!(step instanceof ReplaceStep)) return false
     const { from, to, slice } = step as unknown as { from: number; to: number; slice: Slice }
     if (slice.openStart || slice.openEnd) return false
-    let inline = true
-    slice.content.forEach((c) => (inline &&= c.isInline))
-    if (!inline) return false
+    // Du texte seulement : une zone de texte, une image ou un champ posé dans la ligne compte
+    // (un titre qui reçoit une zone de texte perd sa flèche, par exemple).
+    let text = true
+    slice.content.forEach((c) => (text &&= c.isText))
+    if (!text) return false
     const doc = tr.docs[i]
     const $from = doc.resolve(from)
-    return $from.parent.isTextblock && $from.sameParent(doc.resolve(to))
+    if (!$from.parent.isTextblock || !$from.sameParent(doc.resolve(to))) return false
+    let objects = false
+    if (to > from) doc.nodesBetween(from, to, (node) => void (objects ||= node.isInline && !node.isText))
+    return !objects
   })
 }
 
@@ -302,7 +321,7 @@ export function foldAll(fold: boolean): Command {
   return (state, dispatch) => {
     const tr = state.tr
     state.doc.forEach((node, pos, i) => {
-      if (node.type === n.heading && !!node.attrs.folded !== fold && (!fold || hasSection(state.doc, i))) tr.setNodeMarkup(pos, null, { ...node.attrs, folded: fold })
+      if (node.type === n.heading && !!node.attrs.folded !== fold && (!fold || foldable(state.doc, i))) tr.setNodeMarkup(pos, null, { ...node.attrs, folded: fold })
     })
     if (!tr.docChanged) return false
     if (dispatch) dispatch(keepSelectionVisible(displayTr(tr)))
